@@ -531,6 +531,10 @@
     "2026-11-27": {
       "count": 1,
       "uniques": 1
+    },
+    "2026-11-28": {
+      "count": 0,
+      "uniques": 0
     }
   },
   "clones": {
@@ -1065,6 +1069,10 @@
     "2026-11-27": {
       "count": 14,
       "uniques": 7
+    },
+    "2026-11-28": {
+      "count": 26,
+      "uniques": 15
     }
   },
   "referrers": {
@@ -2875,6 +2883,23 @@
       }
     ],
     "2026-11-28": [
+      {
+        "referrer": "Google",
+        "count": 4,
+        "uniques": 1
+      },
+      {
+        "referrer": "t.co",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "referrer": "github.com",
+        "count": 1,
+        "uniques": 1
+      }
+    ],
+    "2026-11-29": [
       {
         "referrer": "Google",
         "count": 4,
@@ -8665,6 +8690,58 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-11-29": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 10,
+        "uniques": 5
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases",
+        "count": 4,
+        "uniques": 4
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.10",
+        "count": 3,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/pulse",
+        "count": 3,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/041dd07bf3bad8f1e9613b1a2705efda9c4cf4e6/src/components/registry/CapabilityEditor.tsx",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/screenshot-token-usage.webp",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/getting-started.md",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/commit/96da70aabc6675f059d25b89db74be55f50f4700",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/tree/v1.2.6",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -9262,17 +9339,22 @@
       "stars": 17,
       "forks": 0,
       "issues": 9
+    },
+    "2026-11-29": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-11-28",
+    "asOf": "2026-11-29",
     "views": {
-      "count": 29,
-      "uniques": 11
+      "count": 26,
+      "uniques": 9
     },
     "clones": {
-      "count": 1004,
-      "uniques": 179
+      "count": 1001,
+      "uniques": 183
     }
   }
 }
