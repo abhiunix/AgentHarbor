@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased
+
+- Claude Code: AgentHarbor uses your Claude Code login read-only, or its own sign-in, so checking usage no longer refreshes Claude Code's login or logs you out. Paused usage shows clear next steps and a countdown to the next automatic check.
+- Security: saved provider tokens are encrypted, with the encryption key kept in your OS keychain. The old plain-text token file is migrated and removed, and token copies no longer appear in the Secrets Manager.
+- See running Claude Code agents from the tray or Claude page, including name, folder, branch, model, run time, estimated cost and context. Stop one agent or all of them.
+- The tray now has an "Update available" pill with Skip, Later (reminds you again in 3 days), and Install and Relaunch.
+
+Upgrade notes:
+
+- On first launch, macOS asks for access to "AgentHarbor Safe Storage". Choose Always Allow.
+- If you previously used "Sign in with Claude", sign in once more. Unmarked legacy tokens are removed for safety.
+- Going back to an older version loses access to saved provider tokens because older versions cannot read the encrypted file.
+- Stopping agents works on macOS only. Agent cost and context are estimates.
+
 ## 1.2.10 (2026-10-04)
 
 - Show live Codex activity in the macOS menu-bar panel: working conversations, active helper agents, and conversations waiting for a reply or approval.
