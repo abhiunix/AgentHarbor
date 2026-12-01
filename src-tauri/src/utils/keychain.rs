@@ -134,6 +134,24 @@ pub fn delete_secret(key: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Remove every name starting with `prefix` from the Secrets Manager index.
+/// Only the index file changes; the keychain items are not touched, so this
+/// never triggers an OS password prompt. Used to hide the provider-token
+/// "backups" (`analytics:*`) that older versions listed there by mistake.
+pub fn unlist_secrets_with_prefix(prefix: &str) -> Result<usize, String> {
+    let mut keys = load_secret_keys();
+    let removed: Vec<String> = keys.iter().filter(|k| k.starts_with(prefix)).cloned().collect();
+    if removed.is_empty() {
+        return Ok(0);
+    }
+    keys.retain(|k| !k.starts_with(prefix));
+    save_secret_keys(&keys)?;
+    for key in &removed {
+        cache_invalidate(key);
+    }
+    Ok(removed.len())
+}
+
 pub fn list_secrets() -> Vec<String> {
     let keys = load_secret_keys();
     let mut sorted: Vec<_> = keys.into_iter().collect();

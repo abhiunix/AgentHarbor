@@ -60,6 +60,8 @@ The codebase is sensitive to Windows quirks. When touching managed config files,
 
 Secrets (e.g. MCP `env` values) go through the OS keychain via the `keyring` crate (`utils/keychain.rs`) and are injected into MCP server configs at deploy time, never written to disk in plaintext.
 
+Provider analytics tokens (`analytics/token_store.rs`) live in one AES-256-GCM encrypted file, `provider-tokens.enc.json`, whose random key is a single keychain item ("AgentHarbor Safe Storage"). Never add a plaintext token file or per-token keychain copies: per-item keychain reads prompt on every rebuilt dev binary. Claude Code's own login is only borrowed read-only (see "Login sources" in `analytics/claude.rs`); never store or refresh another tool's tokens.
+
 ### Privacy invariant
 Outbound network calls are restricted to each provider's official API endpoints using the user's own OAuth tokens. No telemetry. Local provider files (Claude JSONLs, Gemini telemetry, Cursor SQLite) are read with shared-read opens and never copied off-disk.
 

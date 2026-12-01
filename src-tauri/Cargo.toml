@@ -50,6 +50,9 @@ sha2 = "0.10"
 base64 = "0.22"
 urlencoding = "2"
 getrandom = "0.3"
+# AES-256-GCM for the provider token file. Already compiled in via rustls
+# (reqwest, tauri-plugin-updater), so this adds no new third-party code.
+ring = "0.17"
 rusqlite = { version = "0.31", features = ["bundled"] }
 zstd = "0.13"
 
