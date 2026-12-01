@@ -14,6 +14,8 @@ import {
   limitStateIsDanger,
   limitStateIsWarning,
 } from "../analytics/LimitStateBanner";
+import { UpdatePill } from "./UpdatePill";
+import { startUpdatePolling, stopUpdatePolling } from "../../stores/updateStore";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -333,6 +335,13 @@ export function TrayPopover() {
     const el = tabScrollRef.current;
     if (el) el.scrollBy({ left: -Math.max(120, el.clientWidth * 0.7), behavior: "smooth" });
   }, []);
+  // The tray is its own window (no AppInitializer), so it checks for app
+  // updates itself; reminder choices are shared with the main window.
+  useEffect(() => {
+    startUpdatePolling();
+    return () => stopUpdatePolling();
+  }, []);
+
   useEffect(() => {
     updateScrollAffordance();
     window.addEventListener("resize", updateScrollAffordance);
@@ -811,6 +820,9 @@ export function TrayPopover() {
             </div>
           )}
         </div>
+
+        {/* App update reminder (shows only when an update is due) */}
+        <UpdatePill />
 
         {/* Footer */}
         <div className="flex items-center gap-2 px-3 py-2.5 border-t border-[#2a2b36] bg-[#0e0f13]">
