@@ -76,7 +76,16 @@ export type LimitState =
       retry_after_secs: number | null;
       message: string;
     }
-  | { kind: "unauthenticated"; message: string };
+  | {
+      kind: "unauthenticated";
+      message: string;
+      /** Plain-language headline (providers that explain next steps). */
+      title?: string | null;
+      /** "cli_idle" | "signin_expired" | "rejected" | "offline" */
+      reason?: string | null;
+      /** When the app checks again on its own (RFC 3339). */
+      next_check_at?: string | null;
+    };
 
 export interface ProviderAnalytics {
   provider_id: string;

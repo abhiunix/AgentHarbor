@@ -4,6 +4,7 @@
  */
 import { useEffect, useState, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
+import { ActiveAgentsPanel } from "../components/analytics/ActiveAgentsPanel";
 import { invoke } from "@tauri-apps/api/core";
 import { useNavigate } from "react-router-dom";
 import {
@@ -754,29 +755,29 @@ function ActivityCalendar({ tokenTimeseries }: { tokenTimeseries: TokenTimePoint
 // ── Connection Flow Screen ──────────────────────────────────────────────────
 
 function ConnectionFlow({ onConnected, onLocalOnly, autoStartOAuth = false }: { onConnected: () => void; onLocalOnly: () => void; autoStartOAuth?: boolean }) {
-  const [showKeychainWarning, setShowKeychainWarning] = useState(false);
-  const [keychainLoading, setKeychainLoading] = useState(false);
-  const [keychainError, setKeychainError] = useState<string | null>(null);
+  const [cliLoading, setCliLoading] = useState(false);
+  const [cliMessage, setCliMessage] = useState<string | null>(null);
   const [showManualToken, setShowManualToken] = useState(false);
   const [manualToken, setManualToken] = useState("");
   const [tokenLoading, setTokenLoading] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
 
-  const handleKeychainImport = async () => {
-    setKeychainLoading(true);
-    setKeychainError(null);
+  // Read-only: AgentHarbor uses the Claude Code login while it is valid and
+  // never copies, saves or refreshes it (refreshing would log Claude Code out).
+  const handleUseCliLogin = async () => {
+    setCliLoading(true);
+    setCliMessage(null);
     try {
-      const result = await invoke<{ success: boolean; error: string | null }>("claude_import_from_keychain");
+      const result = await invoke<{ success: boolean; message: string }>("claude_use_cli_login");
       if (result.success) {
         onConnected();
       } else {
-        setKeychainError(result.error || "Failed to import from keychain");
+        setCliMessage(result.message);
       }
-    } catch (err) {
-      setKeychainError(String(err));
+    } catch {
+      setCliMessage("Something went wrong. Please try again.");
     } finally {
-      setKeychainLoading(false);
-      setShowKeychainWarning(false);
+      setCliLoading(false);
     }
   };
 
@@ -791,8 +792,8 @@ function ConnectionFlow({ onConnected, onLocalOnly, autoStartOAuth = false }: { 
         window.open(url, "_blank");
       }
       setShowManualToken(true);
-    } catch (err) {
-      setTokenError(String(err));
+    } catch {
+      setTokenError("Could not open the sign-in page. Please try again.");
     }
   }, []);
 
@@ -809,9 +810,9 @@ function ConnectionFlow({ onConnected, onLocalOnly, autoStartOAuth = false }: { 
       <div className="max-w-lg w-full px-4">
         <div className="text-center mb-8">
           <div className="text-3xl mb-3">&#9041;</div>
-          <h2 className="text-base font-semibold text-text-primary mb-2">Connect to Claude Code</h2>
+          <h2 className="text-base font-semibold text-text-primary mb-2">Connect your Claude account</h2>
           <p className="text-xs text-text-muted max-w-sm mx-auto">
-            Connect your account to see rate limits, usage analytics, model breakdown, and cost insights.
+            See your usage limits, model breakdown and costs. Pick one of the options below.
           </p>
         </div>
 
@@ -828,7 +829,9 @@ function ConnectionFlow({ onConnected, onLocalOnly, autoStartOAuth = false }: { 
                 {!showManualToken ? (
                   <>
                     <p className="text-[11px] text-text-muted mb-3">
-                      Opens Claude's authorization page in your browser. After signing in, copy the code and paste it here.
+                      Works for everyone, including Claude desktop app users. Opens Claude in your browser; after you
+                      sign in, copy the code it shows and paste it here. AgentHarbor gets its own login, so it never
+                      interferes with Claude Code and keeps working even when Claude Code is idle.
                     </p>
                     <button
                       onClick={startOAuth}
@@ -892,26 +895,32 @@ function ConnectionFlow({ onConnected, onLocalOnly, autoStartOAuth = false }: { 
             </div>
           </div>
 
-          {/* Option B: Import from Keychain (easy import) */}
+          {/* Option B: Use the Claude Code login (read-only, nothing copied) */}
           <div className="bg-[#1a1b23] rounded-lg border border-[#2a2b36] p-4">
             <div className="flex items-start gap-3">
               <div className="text-lg mt-0.5">&#128273;</div>
               <div className="flex-1">
                 <div className="flex items-center gap-2 mb-1">
-                  <h3 className="text-sm font-medium text-text-primary">Import from Keychain</h3>
-                  <Badge text="EASY IMPORT" color="bg-[#2a2b36] text-text-secondary" />
+                  <h3 className="text-sm font-medium text-text-primary">Use my Claude Code login</h3>
+                  <Badge text="NO SIGN-IN" color="bg-[#2a2b36] text-text-secondary" />
                 </div>
-                <p className="text-[11px] text-text-muted mb-3">
-                  If you've used Claude Code on this machine, your credentials are already stored securely
-                  in macOS Keychain. This will trigger a one-time system password or Touch ID prompt.
+                <p className="text-[11px] text-text-muted mb-2">
+                  Already use Claude Code in the terminal? AgentHarbor can read its login. It only reads it:
+                  nothing is copied, saved or changed, so Claude Code keeps working normally. If macOS asks for
+                  permission, choose <strong className="text-text-secondary">Always Allow</strong>.
                 </p>
-                {keychainError && <p className="text-[10px] text-red-400 mb-2">{keychainError}</p>}
+                <p className="text-[10px] text-text-muted mb-3">
+                  Usage pauses while Claude Code is idle for a few hours and resumes on its own when you use it
+                  again. Using the Claude desktop app? Its login is private to that app, so use Sign in with
+                  Claude above.
+                </p>
+                {cliMessage && <p className="text-[10px] text-amber-300 mb-2">{cliMessage}</p>}
                 <button
-                  onClick={() => setShowKeychainWarning(true)}
-                  disabled={keychainLoading}
-                  className="px-4 py-2 bg-[#2a2b36] text-text-primary rounded-lg text-xs font-medium hover:bg-[#33344a] transition-colors"
+                  onClick={handleUseCliLogin}
+                  disabled={cliLoading}
+                  className="px-4 py-2 bg-[#2a2b36] text-text-primary rounded-lg text-xs font-medium hover:bg-[#33344a] disabled:opacity-60 transition-colors"
                 >
-                  {keychainLoading ? "Importing..." : "Import from Keychain →"}
+                  {cliLoading ? "Checking... answer the macOS prompt if one appears" : "Use my Claude Code login →"}
                 </button>
               </div>
             </div>
@@ -930,50 +939,6 @@ function ConnectionFlow({ onConnected, onLocalOnly, autoStartOAuth = false }: { 
             </button>
           </div>
         </div>
-
-        {/* Keychain Warning Modal */}
-        {showKeychainWarning && (
-          <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={() => setShowKeychainWarning(false)}>
-            <div className="bg-[#1a1b23] border border-[#2a2b36] rounded-xl p-6 max-w-md mx-4 shadow-2xl" onClick={e => e.stopPropagation()}>
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-amber-400 text-lg">&#9888;&#65039;</span>
-                <h3 className="text-sm font-semibold text-text-primary">Keychain Access Required</h3>
-              </div>
-              <p className="text-xs text-text-muted mb-4 leading-relaxed">
-                AgentHarbor needs to read Claude Code's credentials from your macOS Keychain.
-              </p>
-              <div className="bg-[#0e0f13] rounded-lg p-3 mb-4 text-[11px] text-text-muted space-y-1.5">
-                <div className="flex items-start gap-2">
-                  <span className="text-text-secondary mt-0.5">&bull;</span>
-                  <span>macOS will show a system dialog asking for your <strong className="text-text-secondary">password or Touch ID</strong></span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <span className="text-text-secondary mt-0.5">&bull;</span>
-                  <span>AgentHarbor will read the Claude Code OAuth token</span>
-                </div>
-                <div className="flex items-start gap-2">
-                  <span className="text-text-secondary mt-0.5">&bull;</span>
-                  <span>The token will be <strong className="text-text-secondary">saved locally</strong> so you won't be prompted again</span>
-                </div>
-              </div>
-              <p className="text-[10px] text-text-muted mb-4">
-                AgentHarbor does NOT modify any Claude Code files or settings.
-              </p>
-              <div className="flex justify-end gap-2">
-                <button onClick={() => setShowKeychainWarning(false)} className="px-4 py-2 text-xs text-text-muted hover:text-text-primary transition-colors">
-                  Cancel
-                </button>
-                <button
-                  onClick={handleKeychainImport}
-                  disabled={keychainLoading}
-                  className="px-4 py-2 bg-amber-500/20 text-amber-400 rounded-lg text-xs font-medium hover:bg-amber-500/30 transition-colors"
-                >
-                  {keychainLoading ? "Reading Keychain..." : "Allow Keychain Access"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
@@ -991,10 +956,12 @@ function ClaudeAnalyticsV2Inner() {
   const [searchParams, setSearchParams] = useSearchParams();
   const wantsReconnect = searchParams.get("reconnect") === "1";
 
-  // Check if user previously authenticated — if so, try silent check; otherwise show Connect page
+  // Always run the silent check first: a working (or paused) login skips the
+  // connect screen. First-time visitors with no login see the connect screen;
+  // returning visitors without one fall back to local data.
   const wasAuthenticated = localStorage.getItem(CLAUDE_AUTH_KEY) === "true";
   const [authState, setAuthState] = useState<AuthState>(
-    wantsReconnect ? "not-connected" : wasAuthenticated ? "checking" : "not-connected"
+    wantsReconnect ? "not-connected" : "checking"
   );
   const [overview, setOverview] = useState<Overview | null>(null);
   const [tokenTs, setTokenTs] = useState<TokenTimePoint[]>([]);
@@ -1010,26 +977,29 @@ function ClaudeAnalyticsV2Inner() {
   const [retention, setRetention] = useState<ClaudeRetentionStatus | null>(null);
   const [logPage, setLogPage] = useState(1);
   const [projectFilter, _setProjectFilter] = useState<string | null>(null);
+  const [agentsOpen, setAgentsOpen] = useState(false);
 
   // Tick for "ago" display
   const [, setTick] = useState(0);
   useEffect(() => { const i = setInterval(() => setTick(t => t + 1), 30000); return () => clearInterval(i); }, []);
 
-  // Silent credential check — only runs if user previously authenticated (avoids keychain prompt on first visit)
+  // Silent login check. It never shows a dialog of its own: the backend reads
+  // the Claude Code login with a short timeout and stops trying if macOS
+  // refuses, and the tray loop already performs the same read at launch.
   useEffect(() => {
-    if (!wasAuthenticated || wantsReconnect) return;
+    if (wantsReconnect) return;
+    const noLogin: AuthState = wasAuthenticated ? "local-only" : "not-connected";
     (async () => {
       try {
         const result = await invoke<{ found: boolean; method: string }>("claude_check_silent_credentials");
         if (result.found) {
+          localStorage.setItem(CLAUDE_AUTH_KEY, "true");
           setAuthState("connected");
         } else {
-          // Token expired or gone — try local-only mode
-          setAuthState("local-only");
+          setAuthState(noLogin);
         }
       } catch {
-        // Silent check failed — show local data
-        setAuthState("local-only");
+        setAuthState(noLogin);
       }
     })();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1144,8 +1114,10 @@ function ClaudeAnalyticsV2Inner() {
     return (
       <div className="p-6">
         <div className="bg-red-500/10 border border-red-500/20 rounded-lg p-4 text-xs text-red-400">
-          <p className="font-medium mb-1">Failed to load analytics</p>
-          <p className="text-red-400/70">{error}</p>
+          <p className="font-medium mb-1">We couldn't load your Claude usage</p>
+          <p className="text-red-400/70" title={error}>
+            Check your internet connection and press Retry. If it keeps happening, press Reconnect to sign in again.
+          </p>
           <div className="flex gap-2 mt-3">
             <button onClick={() => loadData(timeRange, false)} className="px-3 py-1.5 bg-red-500/20 rounded text-red-300 hover:bg-red-500/30">Retry</button>
             <button onClick={() => setAuthState("not-connected")} className="px-3 py-1.5 bg-[#2a2b36] rounded text-text-muted hover:text-text-primary">Reconnect</button>
@@ -1260,6 +1232,7 @@ function ClaudeAnalyticsV2Inner() {
             limitState={overview.limit_state}
             variant="full"
             onReconnect={() => setAuthState("not-connected")}
+            onCheckNow={() => loadData(timeRange, false)}
           />
         )}
         {/* Header */}
@@ -1273,13 +1246,42 @@ function ClaudeAnalyticsV2Inner() {
               {overview.email ?? "Local data"}
               {overview.plan && <span> &middot; <Badge text={overview.plan.toUpperCase()} color="bg-purple-500/20 text-purple-400" /></span>}
               {overview.org_name && <span> &middot; {overview.org_name}</span>}
-              {overview.connected && <span className="text-emerald-500"> &middot; {overview.connection_method === "oauth-auto" || overview.connection_method === "credentials-file" ? "Auto-detected" : overview.connection_method === "stored" ? "Connected" : "Connected"}</span>}
-              {isLocalOnly && <span className="text-amber-400"> &middot; Local data only</span>}
-              {overview.active_session_count > 0 && (
-                <span className="ml-2">
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse mr-1" />
-                  <span className="text-emerald-400">{overview.active_session_count} active agent{overview.active_session_count !== 1 ? "s" : ""}</span>
+              {overview.connected && overview.connection_method !== "paused" && (
+                <span className="text-emerald-500">
+                  {" "}&middot;{" "}
+                  {overview.connection_method === "claude-code-login"
+                    ? "Using your Claude Code login"
+                    : overview.connection_method === "agentharbor-sign-in"
+                      ? "Signed in"
+                      : "Connected"}
                 </span>
+              )}
+              {isLocalOnly && <span className="text-amber-400"> &middot; Local data only</span>}
+              {(overview.active_session_count > 0 || agentsOpen) && (
+                <button
+                  type="button"
+                  onClick={() => setAgentsOpen((open) => !open)}
+                  aria-expanded={agentsOpen}
+                  title={agentsOpen ? "Hide running agents" : "Show running agents"}
+                  className="ml-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 transition-colors"
+                >
+                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                  {overview.active_session_count} active agent{overview.active_session_count !== 1 ? "s" : ""}
+                  <svg
+                    width="9"
+                    height="9"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                    className={`transition-transform ${agentsOpen ? "rotate-180" : ""}`}
+                  >
+                    <path d="M6 9l6 6 6-6" />
+                  </svg>
+                </button>
               )}
             </p>
           </div>
@@ -1328,6 +1330,13 @@ function ClaudeAnalyticsV2Inner() {
             )}
           </div>
         </div>
+
+        {/* Running agents (opened from the "N active agents" button above) */}
+        {agentsOpen && (
+          <div className="mb-6 max-w-2xl">
+            <ActiveAgentsPanel variant="page" onChanged={() => loadData(timeRange, false)} />
+          </div>
+        )}
 
         {/* Data sections — fade during refresh */}
         <div className={`transition-opacity duration-300 ${loading ? "opacity-60" : "opacity-100"}`}>

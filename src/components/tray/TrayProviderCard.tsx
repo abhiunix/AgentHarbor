@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { getAdapterIconImg } from "../../lib/adapterPlugins";
 import { emitTo } from "@tauri-apps/api/event";
 import { invoke } from "@tauri-apps/api/core";
@@ -5,6 +6,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { LimitStateBanner, type LimitState } from "../analytics/LimitStateBanner";
 import { CodexActivityBadge } from "./CodexActivityBadge";
+import { ActiveAgentsPanel } from "../analytics/ActiveAgentsPanel";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -295,7 +297,11 @@ function DisconnectedCard({
         </span>
       </div>
       {provider.provider_id === "codex" && <div className="mb-2"><CodexActivityBadge /></div>}
-      <p className="text-[#9394a1] text-xs mb-2">Not connected</p>
+      <p className="text-[#9394a1] text-xs mb-2">
+        {provider.provider_id === "claude-code" || provider.provider_id === "claude-desktop"
+          ? "Sign in to see your Claude usage. Already use Claude Code in the terminal? Send it any message and this connects on its own."
+          : "Not connected"}
+      </p>
       <button
         onClick={handleConnect}
         className="text-xs px-3 py-1 rounded bg-[#2a2b36] text-[#e8e9ed] hover:bg-[#333440] transition-colors"
@@ -1130,11 +1136,17 @@ export function TrayProviderCard({
   provider: TrayProviderSummary;
   onReconnect?: () => void;
 }) {
+  // Hooks stay above the early return below.
+  const [agentsOpen, setAgentsOpen] = useState(false);
+
   if (!provider.connected) {
     return <DisconnectedCard provider={provider} onReconnect={onReconnect} />;
   }
 
   const iconImg = getAdapterIconImg(provider.provider_id);
+  const activeAgentCount = (provider.extra?.active_agent_count as number) ?? 0;
+  const showAgentsBadge =
+    provider.provider_id === "claude-code" && (activeAgentCount > 0 || agentsOpen);
 
   const renderContent = () => {
     switch (provider.provider_id) {
@@ -1192,14 +1204,32 @@ export function TrayProviderCard({
                 {provider.plan}
               </span>
             )}
-            {provider.provider_id === "claude-code" &&
-              ((provider.extra?.active_agent_count as number) ?? 0) > 0 && (
-                <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap bg-emerald-500/20 text-emerald-400">
-                  <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                  {provider.extra.active_agent_count as number} active agent
-                  {(provider.extra.active_agent_count as number) !== 1 ? "s" : ""}
-                </span>
-              )}
+            {showAgentsBadge && (
+              <button
+                type="button"
+                onClick={() => setAgentsOpen((open) => !open)}
+                aria-expanded={agentsOpen}
+                title={agentsOpen ? "Hide running agents" : "Show running agents"}
+                className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
+              >
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                {activeAgentCount} active agent{activeAgentCount !== 1 ? "s" : ""}
+                <svg
+                  width="9"
+                  height="9"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                  className={`transition-transform ${agentsOpen ? "rotate-180" : ""}`}
+                >
+                  <path d="M6 9l6 6 6-6" />
+                </svg>
+              </button>
+            )}
           </div>
           {provider.email && (
             <div className="text-[10px] text-[#9394a1] truncate">
@@ -1216,12 +1246,33 @@ export function TrayProviderCard({
         )}
       </div>
 
+      {agentsOpen && provider.provider_id === "claude-code" && (
+        <div className="mb-2.5">
+          <ActiveAgentsPanel
+            variant="tray"
+            // Refresh the tray so the badge count follows a stop right away.
+            onChanged={() => {
+              invoke("refresh_tray_data").catch(() => {});
+            }}
+          />
+        </div>
+      )}
+
       {provider.limit_state ? (
         <div className="mb-2">
           <LimitStateBanner
             limitState={provider.limit_state}
             variant="compact"
             onReconnect={onReconnect}
+            // Manual "Check now" only: the automatic re-check at zero comes
+            // from the tray's own 60 s loop, so we don't double-fetch every
+            // provider each minute.
+            onCheckNow={
+              provider.limit_state?.kind === "unauthenticated"
+                ? () => { invoke("refresh_tray_data").catch(() => {}); }
+                : undefined
+            }
+            autoCheckOnZero={false}
           />
         </div>
       ) : null}

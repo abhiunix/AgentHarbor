@@ -2,6 +2,7 @@
  * Shared limit / billing state banner (tray popover + Claude analytics).
  * Matches Rust `analytics::types::LimitState` (serde tag = "kind", snake_case).
  */
+import { useEffect, useRef, useState } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 
 export type LimitState =
@@ -33,9 +34,159 @@ export type LimitState =
       retry_after_secs: number | null;
       message: string;
     }
-  | { kind: "unauthenticated"; message: string };
+  | UnauthenticatedState;
+
+/** The login stopped working (or is paused). Optional fields are set by
+ * providers that explain the cause and schedule their own re-check. */
+export type UnauthenticatedState = {
+  kind: "unauthenticated";
+  /** Plain-language body that says what to do next. */
+  message: string;
+  /** Short plain-language headline. */
+  title?: string | null;
+  /** "cli_idle" | "signin_expired" | "rejected" | "offline" */
+  reason?: string | null;
+  /** When the app checks again on its own (RFC 3339). */
+  next_check_at?: string | null;
+};
 
 const BILLING_URL = "https://console.anthropic.com/settings/billing";
+
+/** Whole seconds left until `iso`, updated every second. null without a target. */
+export function useSecondsUntil(iso: string | null | undefined): number | null {
+  const target = iso ? Date.parse(iso) : Number.NaN;
+  const [secs, setSecs] = useState<number | null>(null);
+  useEffect(() => {
+    if (Number.isNaN(target)) {
+      setSecs(null);
+      return;
+    }
+    const tick = () => setSecs(Math.max(0, Math.ceil((target - Date.now()) / 1000)));
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [target]);
+  return secs;
+}
+
+/** "m:ss" for the paused-login re-check timer. */
+function formatClock(secs: number): string {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/** Which buttons fit each paused reason. Unknown reasons keep the old
+ * single "Reconnect" button so other providers behave as before. */
+function pausedActions(reason: string | null | undefined): {
+  signInLabel: string | null;
+  checkNow: boolean;
+} {
+  switch (reason) {
+    case "cli_idle":
+      return { signInLabel: "Sign in with Claude", checkNow: true };
+    case "signin_expired":
+    case "rejected":
+      return { signInLabel: "Sign in again", checkNow: true };
+    case "offline":
+      return { signInLabel: null, checkNow: true };
+    default:
+      return { signInLabel: "Reconnect Claude Code", checkNow: false };
+  }
+}
+
+function PausedNotice({
+  state,
+  isFull,
+  className,
+  onReconnect,
+  onCheckNow,
+  autoCheckOnZero,
+}: {
+  state: UnauthenticatedState;
+  isFull: boolean;
+  className: string;
+  onReconnect?: () => void;
+  onCheckNow?: () => void;
+  autoCheckOnZero: boolean;
+}) {
+  const secs = useSecondsUntil(state.next_check_at);
+  const [checkingFor, setCheckingFor] = useState<string | null>(null);
+  const firedFor = useRef<string | null>(null);
+
+  // When the countdown reaches zero, run the check once for that deadline.
+  // With auto-check off (tray), the background loop delivers the next result.
+  useEffect(() => {
+    const deadline = state.next_check_at ?? null;
+    if (
+      secs === 0 &&
+      autoCheckOnZero &&
+      onCheckNow &&
+      deadline &&
+      firedFor.current !== deadline
+    ) {
+      firedFor.current = deadline;
+      onCheckNow();
+    }
+  }, [secs, autoCheckOnZero, onCheckNow, state.next_check_at]);
+
+  const explained = Boolean(state.reason);
+  const title = explained && state.title ? state.title : "Claude Code needs to reconnect";
+  const body = explained
+    ? state.message
+    : "Stored credentials are no longer valid. Sign in again to keep tracking usage.";
+  const { signInLabel, checkNow } = pausedActions(state.reason);
+  const checking = checkingFor !== null && checkingFor === (state.next_check_at ?? "");
+  // Idle or offline is a pause, not an error: use the softer warning colors.
+  const soft = state.reason === "cli_idle" || state.reason === "offline";
+  const tone = soft
+    ? "border-amber-500/40 bg-amber-950/30 text-amber-50"
+    : "border-red-500/40 bg-red-950/40 text-red-100";
+
+  const showSignIn = Boolean(signInLabel && onReconnect);
+  const showCheckNow = checkNow && Boolean(onCheckNow);
+
+  const block = (
+    <div className={`rounded-md border px-3 py-2.5 text-[11px] ${tone} ${className}`}>
+      <div className="font-medium">{title}</div>
+      <div className="opacity-90 mt-0.5">{body}</div>
+      {secs !== null && (
+        <div className="mt-1.5 text-[10px] opacity-75 tabular-nums">
+          {secs > 0 && !checking
+            ? `Next automatic check in ${formatClock(secs)}`
+            : "Checking now..."}
+        </div>
+      )}
+      {(showSignIn || showCheckNow) && (
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          {showSignIn && (
+            <button
+              type="button"
+              onClick={onReconnect}
+              className="text-[11px] text-blue-400 hover:text-blue-300 underline"
+            >
+              {signInLabel}
+            </button>
+          )}
+          {showCheckNow && (
+            <button
+              type="button"
+              disabled={checking}
+              onClick={() => {
+                setCheckingFor(state.next_check_at ?? "");
+                onCheckNow?.();
+              }}
+              className="text-[11px] underline opacity-80 hover:opacity-100 disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Check now
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+  return isFull ? <div className="mb-4">{block}</div> : block;
+}
 
 /** Friendly title + body for known `api_disabled_reason` codes. */
 function describeApiDisabled(
@@ -157,6 +308,13 @@ interface LimitStateBannerProps {
    * flow on screen (e.g. tray popover).
    */
   onReconnect?: () => void;
+  /** Optional "check again now" handler for a paused login. */
+  onCheckNow?: () => void;
+  /**
+   * Also run `onCheckNow` when the countdown reaches zero (default true).
+   * The tray passes false because its own refresh loop already re-checks.
+   */
+  autoCheckOnZero?: boolean;
 }
 
 export function LimitStateBanner({
@@ -164,6 +322,8 @@ export function LimitStateBanner({
   variant = "compact",
   className = "",
   onReconnect,
+  onCheckNow,
+  autoCheckOnZero = true,
 }: LimitStateBannerProps) {
   if (!limitState || limitState.kind === "healthy") return null;
 
@@ -284,28 +444,16 @@ export function LimitStateBanner({
       );
       return isFull ? <div className="mb-4">{block}</div> : block;
     }
-    case "unauthenticated": {
-      const block = (
-        <div
-          className={`rounded-md border border-red-500/40 bg-red-950/40 px-3 py-2.5 text-[11px] text-red-100 ${className}`}
-        >
-          <div className="font-medium">Claude Code needs to reconnect</div>
-          <div className="text-red-200/90 mt-0.5">
-            Stored credentials are no longer valid. Sign in again to keep
-            tracking usage.
-          </div>
-          {onReconnect && (
-            <button
-              type="button"
-              onClick={onReconnect}
-              className="mt-2 text-[11px] text-blue-400 hover:text-blue-300 underline"
-            >
-              Reconnect Claude Code
-            </button>
-          )}
-        </div>
+    case "unauthenticated":
+      return (
+        <PausedNotice
+          state={limitState}
+          isFull={isFull}
+          className={className}
+          onReconnect={onReconnect}
+          onCheckNow={onCheckNow}
+          autoCheckOnZero={autoCheckOnZero}
+        />
       );
-      return isFull ? <div className="mb-4">{block}</div> : block;
-    }
   }
 }

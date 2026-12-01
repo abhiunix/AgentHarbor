@@ -10,7 +10,7 @@ use tauri::Manager;
 
 use analytics::claude::{
     claude_check_silent_credentials, claude_disconnect, claude_exchange_oauth_code,
-    claude_import_from_keychain, claude_start_oauth, claude_store_manual_token,
+    claude_start_oauth, claude_store_manual_token, claude_use_cli_login,
 };
 use analytics::claude_v2::{
     export_claude_v2_csv, get_claude_v2_message_log, get_claude_v2_model_timeseries,
@@ -75,6 +75,7 @@ use commands::backup::{
 use analytics::codex_projects::{
     get_codex_project_sessions, get_codex_projects_overview, get_codex_session_timeline,
 };
+use commands::claude_agents::{get_claude_agents, stop_claude_agents};
 use commands::claude_history::{
     get_claude_active_sessions, get_claude_history, get_claude_retention_status,
 };
@@ -531,7 +532,7 @@ pub fn run() {
             crate::tray::quit_app,
             // Claude Code Auth Flow
             claude_check_silent_credentials,
-            claude_import_from_keychain,
+            claude_use_cli_login,
             claude_store_manual_token,
             claude_disconnect,
             claude_start_oauth,
@@ -595,6 +596,8 @@ pub fn run() {
             set_kimi_config_value,
             get_claude_history,
             get_claude_retention_status,
+            get_claude_agents,
+            stop_claude_agents,
             get_codex_projects_overview,
             get_codex_activity,
             get_codex_project_sessions,

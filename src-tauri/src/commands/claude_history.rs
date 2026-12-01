@@ -128,7 +128,7 @@ pub fn get_claude_active_sessions() -> Result<Vec<ActiveSession>, String> {
 }
 
 /// Check if a PID is still running
-fn check_pid_alive(pid: u32) -> bool {
+pub(crate) fn check_pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
         // kill(pid, 0) returns 0 if process exists

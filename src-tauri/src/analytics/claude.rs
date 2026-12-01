@@ -1,5 +1,7 @@
 //! Claude Code analytics provider.
-//! Auth: 3-tier — silent auto-detect → user sign-in → keychain import
+//! Auth: AgentHarbor's own sign-in first (refreshed on its own chain), then the
+//! Claude Code CLI login borrowed read-only, else a "paused" state with next
+//! steps. See "Login sources" below.
 //! API: api.anthropic.com/api/oauth/usage + /api/oauth/profile + /api/oauth/account
 
 use crate::analytics::claude_account;
@@ -55,19 +57,6 @@ const ACCOUNT_FALLBACK_TTL_SECS: u64 = 3600; // hold last-good account up to 1h
 use std::fs;
 use std::io;
 use std::path::PathBuf;
-
-// ── Credential types ────────────────────────────────────────────────────────
-
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-struct ClaudeCredentials {
-    access_token: Option<String>,
-    refresh_token: Option<String>,
-    expires_at: Option<u64>,
-    scopes: Option<Vec<String>>,
-    subscription_type: Option<String>,
-    rate_limit_tier: Option<String>,
-}
 
 // ── API response types ──────────────────────────────────────────────────────
 
@@ -213,167 +202,693 @@ struct ClaudeProfileResponse {
     application: Option<ProfileApp>,
 }
 
-// ── Auth Result Types (for Tauri commands) ──────────────────────────────────
+// ── Auth result types (for Tauri commands) ──────────────────────────────────
 
 #[derive(Serialize, Clone, Debug)]
 pub struct SilentCheckResult {
     pub found: bool,
-    pub method: String, // "stored", "credentials-file", "none"
-}
-
-#[derive(Serialize, Clone, Debug)]
-pub struct KeychainImportResult {
-    pub success: bool,
+    /// "agentharbor-sign-in", "claude-code-login", "paused" or "none".
     pub method: String,
-    pub error: Option<String>,
 }
 
-// ── Helpers: File-based credentials ─────────────────────────────────────────
+/// Result of the "Use my Claude Code login" button. `message` is written for
+/// the user and always says what to do next.
+#[derive(Serialize, Clone, Debug)]
+pub struct CliLoginResult {
+    pub success: bool,
+    pub message: String,
+}
 
-fn credentials_path() -> PathBuf {
+// ── Login sources ───────────────────────────────────────────────────────────
+//
+// AgentHarbor can use two Claude logins and never mixes them:
+//
+// 1. Its OWN sign-in ("Sign in with Claude"). This is a separate OAuth grant
+//    (its own ticket chain), so AgentHarbor may refresh it freely. Stored in
+//    the token store with `auth-source = own`.
+// 2. The Claude Code CLI login, BORROWED read-only: the macOS Keychain entry
+//    for the current user, or `~/.claude/.credentials.json` elsewhere. Used
+//    only while its access token is still valid. AgentHarbor never refreshes
+//    it, never writes it back and never saves a copy: refresh tokens rotate,
+//    so spending the CLI's copy would log the CLI out a few hours later.
+//
+// When neither is usable the provider reports a "paused" state with a
+// plain-language reason and the time of the next automatic check. Claude
+// Desktop keeps its login encrypted for its own use, so Desktop-only users
+// rely on (1).
+
+const PROVIDER_KEY: &str = "claude-code";
+const KEY_ACCESS: &str = "access-token";
+const KEY_REFRESH: &str = "refresh-token";
+/// Access-token expiry of our own sign-in, epoch milliseconds.
+const KEY_EXPIRES_AT: &str = "expires-at";
+/// "own" marks tokens that came from AgentHarbor's own sign-in.
+const KEY_SOURCE: &str = "auth-source";
+const OWN_SOURCE: &str = "own";
+/// Set after Anthropic rejected our own refresh token.
+const KEY_SIGNIN_EXPIRED: &str = "signin-expired";
+/// Set after the user pressed Disconnect: stop borrowing the CLI login until
+/// they press "Use my Claude Code login" or sign in again.
+const KEY_CLI_BORROW_OFF: &str = "cli-borrow-off";
+
+#[cfg(target_os = "macos")]
+const CLI_KEYCHAIN_SERVICE: &str = "Claude Code-credentials";
+/// Treat tokens as expired this long before they really are, so a request
+/// never runs out halfway.
+const TOKEN_EXPIRY_MARGIN_MS: i64 = 5 * 60 * 1000;
+/// How long one read of the CLI login is reused (each read spawns a process).
+const CLI_READ_TTL_SECS: u64 = 15;
+/// Background Keychain reads must never hang the tray loop on a macOS dialog.
+const KEYCHAIN_READ_TIMEOUT_BACKGROUND_SECS: u64 = 5;
+/// The explicit button waits for the user to answer the macOS dialog.
+const KEYCHAIN_READ_TIMEOUT_INTERACTIVE_SECS: u64 = 90;
+/// While paused, how soon the app checks again. Matches the tray refresh loop
+/// (`TRAY_REFRESH_INTERVAL_SECS` in analytics/commands.rs).
+pub const PAUSED_RECHECK_SECS: i64 = 60;
+
+#[derive(Clone)]
+struct BorrowedLogin {
+    access_token: String,
+    expires_at_ms: Option<i64>,
+    subscription_type: Option<String>,
+}
+
+/// Hand-written so a stray `{:?}` in a log can never print the token.
+impl std::fmt::Debug for BorrowedLogin {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BorrowedLogin")
+            .field("access_token", &"<redacted>")
+            .field("expires_at_ms", &self.expires_at_ms)
+            .field("subscription_type", &self.subscription_type)
+            .finish()
+    }
+}
+
+#[derive(Clone, Debug)]
+enum CliLoginRead {
+    Found(BorrowedLogin),
+    Missing,
+    /// macOS refused the read or nobody answered its dialog in time.
+    NeedsPermission,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LoginSource {
+    Own,
+    Cli,
+}
+
+impl LoginSource {
+    fn method(self) -> &'static str {
+        match self {
+            LoginSource::Own => "agentharbor-sign-in",
+            LoginSource::Cli => "claude-code-login",
+        }
+    }
+}
+
+/// Why no login is usable right now. Each reason carries user-facing copy
+/// that says what to do next (no jargon).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PausedReason {
+    /// The CLI login exists but its access token expired (CLI idle).
+    CliIdle,
+    /// Anthropic rejected AgentHarbor's own sign-in.
+    SignInExpired,
+    /// A token that looked valid was refused (signed out or switched account).
+    Rejected,
+    /// Refreshing failed for a temporary reason (network or server trouble).
+    Offline,
+    /// No login anywhere.
+    NotSetUp,
+}
+
+impl PausedReason {
+    fn code(self) -> &'static str {
+        match self {
+            PausedReason::CliIdle => "cli_idle",
+            PausedReason::SignInExpired => "signin_expired",
+            PausedReason::Rejected => "rejected",
+            PausedReason::Offline => "offline",
+            PausedReason::NotSetUp => "not_set_up",
+        }
+    }
+
+    fn title(self) -> &'static str {
+        match self {
+            PausedReason::CliIdle => "Claude usage is paused",
+            PausedReason::SignInExpired => "Your Claude sign-in has expired",
+            PausedReason::Rejected => "Claude did not accept the saved login",
+            PausedReason::Offline => "Can't reach Claude right now",
+            PausedReason::NotSetUp => "Claude is not connected",
+        }
+    }
+
+    fn message(self) -> &'static str {
+        match self {
+            PausedReason::CliIdle => {
+                "Your Claude Code login has been idle for a while. Open Claude Code and send any \
+                 message, and AgentHarbor will reconnect on its own. To stop this from happening, \
+                 sign in to AgentHarbor once."
+            }
+            PausedReason::SignInExpired => {
+                "Sign in again to keep seeing your Claude usage. This can happen after a password \
+                 change or after signing out on another device."
+            }
+            PausedReason::Rejected => {
+                "This usually happens after signing out of Claude Code or switching accounts. \
+                 Sign in again, or open Claude Code and send any message."
+            }
+            PausedReason::Offline => {
+                "Check your internet connection. AgentHarbor will keep trying on its own."
+            }
+            PausedReason::NotSetUp => {
+                "Sign in to see your Claude usage. Already use Claude Code in the terminal? Open \
+                 it and send any message, and AgentHarbor will connect on its own."
+            }
+        }
+    }
+}
+
+enum TokenResolution {
+    Ready { token: String, source: LoginSource },
+    Paused(PausedReason),
+}
+
+lazy_static::lazy_static! {
+    static ref CLI_READ_CACHE: Mutex<Option<(std::time::Instant, CliLoginRead)>> = Mutex::new(None);
+    /// Fingerprint of a CLI access token Anthropic refused. It is skipped
+    /// until Claude Code writes a new one.
+    static ref REJECTED_CLI_TOKEN: Mutex<Option<u64>> = Mutex::new(None);
+    /// One refresh of our own sign-in at a time. The tray, the page and the
+    /// popover can all ask at once, and a second refresh would spend a ticket
+    /// the first one already used.
+    static ref OWN_REFRESH_LOCK: Mutex<()> = Mutex::new(());
+}
+
+/// Set after macOS refused (or nobody answered) a background Keychain read.
+/// Background reads stay off until the user presses "Use my Claude Code
+/// login" or restarts the app, so a dialog never pops up every minute.
+static CLI_AUTO_READ_BLOCKED: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+static LEGACY_TOKEN_MIGRATION: std::sync::Once = std::sync::Once::new();
+
+fn now_ms() -> i64 {
+    Utc::now().timestamp_millis()
+}
+
+fn is_expired(expires_at_ms: Option<i64>) -> bool {
+    match expires_at_ms {
+        Some(ms) => now_ms() + TOKEN_EXPIRY_MARGIN_MS >= ms,
+        // Unknown expiry: try it, a 401 is handled by `handle_rejected_token`.
+        None => false,
+    }
+}
+
+fn token_fingerprint(token: &str) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    token.hash(&mut h);
+    h.finish()
+}
+
+fn stored(key: &str) -> Option<String> {
+    token_store::get_provider_token(PROVIDER_KEY, key)
+        .ok()
+        .flatten()
+        .filter(|s| !s.is_empty())
+}
+
+fn store(key: &str, value: &str) {
+    let _ = token_store::store_provider_token(PROVIDER_KEY, key, value);
+}
+
+fn forget(key: &str) {
+    let _ = token_store::delete_provider_token(PROVIDER_KEY, key);
+}
+
+// ── Own sign-in (AgentHarbor's own chain) ───────────────────────────────────
+
+struct OwnLogin {
+    access_token: Option<String>,
+    refresh_token: Option<String>,
+    expires_at_ms: Option<i64>,
+}
+
+/// Tokens saved before this change carry no `auth-source` marker. They may be
+/// copies of the CLI's tokens (from the old Keychain import or the old silent
+/// fallback), and spending such a refresh token logs the CLI out, so they are
+/// dropped once. A user whose old tokens came from "Sign in with Claude" signs
+/// in one more time.
+fn migrate_legacy_tokens() {
+    LEGACY_TOKEN_MIGRATION.call_once(|| {
+        let marked_own = stored(KEY_SOURCE).as_deref() == Some(OWN_SOURCE);
+        if !marked_own && (stored(KEY_ACCESS).is_some() || stored(KEY_REFRESH).is_some()) {
+            forget(KEY_ACCESS);
+            forget(KEY_REFRESH);
+            forget(KEY_EXPIRES_AT);
+        }
+    });
+}
+
+fn own_login() -> Option<OwnLogin> {
+    migrate_legacy_tokens();
+    if stored(KEY_SOURCE).as_deref() != Some(OWN_SOURCE) {
+        return None;
+    }
+    let access_token = stored(KEY_ACCESS);
+    let refresh_token = stored(KEY_REFRESH);
+    if access_token.is_none() && refresh_token.is_none() {
+        return None;
+    }
+    Some(OwnLogin {
+        access_token,
+        refresh_token,
+        expires_at_ms: stored(KEY_EXPIRES_AT).and_then(|s| s.parse().ok()),
+    })
+}
+
+fn save_own_tokens(access: &str, refresh: Option<&str>, expires_in_secs: Option<i64>) {
+    store(KEY_SOURCE, OWN_SOURCE);
+    store(KEY_ACCESS, access);
+    if let Some(rt) = refresh.filter(|s| !s.is_empty()) {
+        store(KEY_REFRESH, rt);
+    }
+    match expires_in_secs {
+        Some(secs) => store(KEY_EXPIRES_AT, &(now_ms() + secs * 1000).to_string()),
+        None => forget(KEY_EXPIRES_AT),
+    }
+    forget(KEY_SIGNIN_EXPIRED);
+}
+
+fn clear_own_login() {
+    forget(KEY_ACCESS);
+    forget(KEY_REFRESH);
+    forget(KEY_EXPIRES_AT);
+    forget(KEY_SOURCE);
+    forget(KEY_SIGNIN_EXPIRED);
+}
+
+fn mark_own_signin_expired() {
+    forget(KEY_ACCESS);
+    forget(KEY_REFRESH);
+    forget(KEY_EXPIRES_AT);
+    store(KEY_SIGNIN_EXPIRED, "1");
+}
+
+enum RefreshOutcome {
+    Refreshed(String),
+    Rejected,
+    Offline,
+}
+
+/// Refresh AgentHarbor's OWN sign-in. The CLI's tokens never reach this
+/// function: only `own_login()` tokens (marked `auth-source = own`) do.
+fn refresh_own_login() -> RefreshOutcome {
+    let _guard = OWN_REFRESH_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+
+    let Some(own) = own_login() else {
+        return RefreshOutcome::Rejected;
+    };
+    // Another caller may have refreshed while we waited for the lock.
+    let expires = own.expires_at_ms;
+    if let Some(token) = own.access_token.filter(|_| !is_expired(expires)) {
+        return RefreshOutcome::Refreshed(token);
+    }
+    let Some(refresh_token) = own.refresh_token else {
+        mark_own_signin_expired();
+        return RefreshOutcome::Rejected;
+    };
+
+    let Ok(client) = reqwest::blocking::Client::builder()
+        .timeout(std::time::Duration::from_secs(10))
+        .build()
+    else {
+        return RefreshOutcome::Offline;
+    };
+    let body = serde_json::json!({
+        "grant_type": "refresh_token",
+        "client_id": OAUTH_CLIENT_ID,
+        "refresh_token": refresh_token,
+    });
+    let Ok(resp) = client
+        .post(OAUTH_TOKEN_URL)
+        .header("Content-Type", "application/json")
+        .json(&body)
+        .send()
+    else {
+        return RefreshOutcome::Offline;
+    };
+
+    let status = resp.status().as_u16();
+    if matches!(status, 400 | 401 | 403) {
+        // invalid_grant: the ticket was revoked or already used.
+        mark_own_signin_expired();
+        return RefreshOutcome::Rejected;
+    }
+    if !resp.status().is_success() {
+        return RefreshOutcome::Offline;
+    }
+    let Ok(json) = resp.json::<serde_json::Value>() else {
+        return RefreshOutcome::Offline;
+    };
+    let Some(access) = json
+        .get("access_token")
+        .and_then(|v| v.as_str())
+        .filter(|s| !s.is_empty())
+    else {
+        return RefreshOutcome::Offline;
+    };
+    save_own_tokens(
+        access,
+        json.get("refresh_token").and_then(|v| v.as_str()),
+        json.get("expires_in").and_then(|v| v.as_i64()),
+    );
+    RefreshOutcome::Refreshed(access.to_string())
+}
+
+// ── Borrowed Claude Code login (read-only) ──────────────────────────────────
+
+fn cli_credentials_path() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_default()
         .join(".claude")
         .join(".credentials.json")
 }
 
-fn read_auto_credentials() -> Result<ClaudeCredentials, String> {
-    let path = credentials_path();
+/// Parse Claude Code's stored login. Accepts the `{"claudeAiOauth": {...}}`
+/// wrapper Claude Code writes and a bare `{accessToken, expiresAt}` object.
+/// Only the fields AgentHarbor needs are kept; MCP server tokens stored in
+/// the same blob are ignored.
+fn parse_cli_login(raw: &str) -> Option<BorrowedLogin> {
+    let trimmed = raw.trim();
+    let value: serde_json::Value = serde_json::from_str(trimmed)
+        .ok()
+        .or_else(|| decode_hex(trimmed).and_then(|s| serde_json::from_str(&s).ok()))?;
+    let oauth = value.get("claudeAiOauth").unwrap_or(&value);
+    let access_token = oauth
+        .get("accessToken")
+        .and_then(|v| v.as_str())
+        .filter(|t| !t.is_empty())?
+        .to_string();
+    Some(BorrowedLogin {
+        access_token,
+        expires_at_ms: oauth.get("expiresAt").and_then(|v| v.as_i64()),
+        subscription_type: oauth
+            .get("subscriptionType")
+            .and_then(|v| v.as_str())
+            .map(str::to_string),
+    })
+}
+
+/// `security -w` prints the secret as hex when it is not plain text.
+fn decode_hex(s: &str) -> Option<String> {
+    if s.is_empty() || !s.len().is_multiple_of(2) || !s.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    let bytes: Option<Vec<u8>> = (0..s.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&s[i..i + 2], 16).ok())
+        .collect();
+    String::from_utf8(bytes?).ok()
+}
+
+fn read_cli_credentials_file() -> Option<BorrowedLogin> {
+    let path = cli_credentials_path();
     if !path.exists() {
-        return Err("Claude credentials file not found".into());
+        return None;
     }
-    let content = fs::read_to_string(&path)
-        .map_err(|e| format!("Failed to read credentials: {}", e))?;
-    serde_json::from_str(&content)
-        .map_err(|e| format!("Failed to parse credentials: {}", e))
+    crate::utils::paths::read_with_sharing(&path)
+        .ok()
+        .and_then(|s| parse_cli_login(&s))
 }
 
-// ── Helpers: Keychain credentials ───────────────────────────────────────────
-
-/// Read OAuth token from Claude Code's native keychain entry.
-/// WARNING: This WILL trigger a macOS password/Touch ID prompt!
-/// Returns (access_token, Option<refresh_token>) from the macOS Keychain.
-fn read_keychain_credentials() -> Result<(String, Option<String>), String> {
-    let usernames = vec![
-        whoami::username(),
-        "default".to_string(),
-    ];
-
-    for username in &usernames {
-        if let Ok(entry) = keyring::Entry::new("Claude Code-credentials", username) {
-            if let Ok(secret) = entry.get_password() {
-                if let Some(tokens) = extract_tokens_from_keychain_json(&secret) {
-                    return Ok(tokens);
-                }
-            }
-        }
-    }
-
-    Err("No Claude Code credentials found in keychain".into())
-}
-
-lazy_static::lazy_static! {
-    /// Last time the silent keychain fallback ran, so a denied or missing
-    /// entry never causes repeated attempts from the 60s tray refresh loop.
-    static ref KEYCHAIN_FALLBACK_LAST: Mutex<Option<std::time::Instant>> = Mutex::new(None);
-}
-
-const KEYCHAIN_FALLBACK_COOLDOWN_SECS: u64 = 300;
-
-fn keychain_fallback_due() -> bool {
-    let mut guard = match KEYCHAIN_FALLBACK_LAST.lock() {
-        Ok(g) => g,
-        Err(_) => return false,
-    };
-    let due = guard
-        .map(|t| t.elapsed().as_secs() >= KEYCHAIN_FALLBACK_COOLDOWN_SECS)
-        .unwrap_or(true);
-    if due {
-        *guard = Some(std::time::Instant::now());
-    }
-    due
-}
-
-/// Last-resort silent fallback: read Claude Code's own keychain entry via
-/// `/usr/bin/security` (the same call `csw` and the CLI ecosystem use).
-/// Going through the `security` binary inherits any keychain access grant the
-/// user has already given it, so in practice this succeeds without a prompt on
-/// machines where the terminal was allowed once; a denial or missing entry
-/// returns None and the normal reconnect banner takes over. Claude Code keeps
-/// this token fresh itself, so it can outlive AgentHarbor's stored copy.
-/// Returns None when the keychain token is identical to `current` (it would
-/// just 401 again).
+/// Read this user's Claude Code Keychain entry through `/usr/bin/security`,
+/// the same tool Claude Code uses, so macOS normally allows it silently.
 #[cfg(target_os = "macos")]
-fn keychain_live_token_fallback(current: &str) -> Option<String> {
-    if !keychain_fallback_due() {
-        return None;
+fn read_cli_keychain(timeout_secs: u64) -> CliLoginRead {
+    use std::io::Read;
+    use std::process::{Command, Stdio};
+    use std::time::{Duration, Instant};
+
+    // Ask for THIS user's entry. Stale entries left by `sudo claude`
+    // (account "root") or other launches share the service name, and without
+    // `-a` macOS returns whichever it finds first.
+    let account = whoami::username();
+    let Ok(mut child) = Command::new("/usr/bin/security")
+        .args(["find-generic-password", "-a", &account, "-s", CLI_KEYCHAIN_SERVICE, "-w"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return CliLoginRead::Missing;
+    };
+
+    // Drain stdout on a helper thread so a large secret can never fill the
+    // pipe and stall the child while we poll it.
+    let mut stdout = child.stdout.take();
+    let reader = std::thread::spawn(move || {
+        let mut out = String::new();
+        if let Some(ref mut s) = stdout {
+            let _ = s.read_to_string(&mut out);
+        }
+        out
+    });
+
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break Some(status),
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                break None;
+            }
+        }
+    };
+    let out = reader.join().unwrap_or_default();
+
+    match status {
+        Some(s) if s.success() => parse_cli_login(&out)
+            .map(CliLoginRead::Found)
+            .unwrap_or(CliLoginRead::Missing),
+        // 44 = errSecItemNotFound: no Claude Code login for this user.
+        Some(s) if s.code() == Some(44) => CliLoginRead::Missing,
+        _ => CliLoginRead::NeedsPermission,
     }
-    let out = std::process::Command::new("/usr/bin/security")
-        .args(["find-generic-password", "-s", "Claude Code-credentials", "-w"])
-        .output()
-        .ok()?;
-    if !out.status.success() {
-        return None;
-    }
-    let secret = String::from_utf8(out.stdout).ok()?;
-    let (token, refresh) = extract_tokens_from_keychain_json(secret.trim())?;
-    if token == current {
-        return None;
-    }
-    let _ = token_store::store_provider_token("claude-code", "access-token", &token);
-    if let Some(ref rt) = refresh {
-        let _ = token_store::store_provider_token("claude-code", "refresh-token", rt);
-    }
-    Some(token)
 }
 
-#[cfg(not(target_os = "macos"))]
-fn keychain_live_token_fallback(_current: &str) -> Option<String> {
-    None
+fn read_cli_login_uncached(timeout_secs: u64) -> CliLoginRead {
+    let from_file = read_cli_credentials_file();
+    #[cfg(target_os = "macos")]
+    let from_keychain = read_cli_keychain(timeout_secs);
+    #[cfg(not(target_os = "macos"))]
+    let from_keychain = {
+        let _ = timeout_secs;
+        CliLoginRead::Missing
+    };
+
+    match (from_keychain, from_file) {
+        // Both present: prefer whichever Claude Code refreshed most recently.
+        (CliLoginRead::Found(k), Some(f)) => {
+            if f.expires_at_ms.unwrap_or(0) > k.expires_at_ms.unwrap_or(0) {
+                CliLoginRead::Found(f)
+            } else {
+                CliLoginRead::Found(k)
+            }
+        }
+        (CliLoginRead::Found(k), None) => CliLoginRead::Found(k),
+        (_, Some(f)) => CliLoginRead::Found(f),
+        (other, None) => other,
+    }
 }
 
-/// Extract access token + optional refresh token from keychain JSON.
-/// Returns (access_token, Option<refresh_token>).
-fn extract_tokens_from_keychain_json(secret: &str) -> Option<(String, Option<String>)> {
-    if let Ok(json) = serde_json::from_str::<serde_json::Value>(secret) {
-        // {"claudeAiOauth":{"accessToken":"...","refreshToken":"..."}}
-        if let Some(oauth_obj) = json.get("claudeAiOauth") {
-            if let Some(token) = oauth_obj.get("accessToken").and_then(|v| v.as_str()) {
-                if !token.is_empty() {
-                    let refresh = oauth_obj.get("refreshToken")
-                        .and_then(|v| v.as_str())
-                        .filter(|s| !s.is_empty())
-                        .map(String::from);
-                    return Some((token.to_string(), refresh));
-                }
-            }
-        }
-        // {"accessToken":"...","refreshToken":"..."}
-        if let Some(token) = json.get("accessToken").and_then(|v| v.as_str()) {
-            if !token.is_empty() {
-                let refresh = json.get("refreshToken")
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-                    .map(String::from);
-                return Some((token.to_string(), refresh));
-            }
-        }
-        // {"access_token":"...","refresh_token":"..."}
-        if let Some(token) = json.get("access_token").and_then(|v| v.as_str()) {
-            if !token.is_empty() {
-                let refresh = json.get("refresh_token")
-                    .and_then(|v| v.as_str())
-                    .filter(|s| !s.is_empty())
-                    .map(String::from);
-                return Some((token.to_string(), refresh));
+fn cli_borrow_off() -> bool {
+    stored(KEY_CLI_BORROW_OFF).is_some()
+}
+
+/// The CLI login, read-only. Cached briefly because each read spawns
+/// `security`. The secret stays in memory and is never written anywhere.
+fn read_cli_login() -> CliLoginRead {
+    use std::sync::atomic::Ordering;
+    if cli_borrow_off() {
+        return CliLoginRead::Missing;
+    }
+    if CLI_AUTO_READ_BLOCKED.load(Ordering::Relaxed) {
+        return CliLoginRead::NeedsPermission;
+    }
+    if let Ok(guard) = CLI_READ_CACHE.lock() {
+        if let Some((at, value)) = guard.as_ref() {
+            if at.elapsed().as_secs() < CLI_READ_TTL_SECS {
+                return value.clone();
             }
         }
     }
-    let trimmed = secret.trim();
-    if trimmed.starts_with("sk-ant-") || trimmed.starts_with("ey") {
-        return Some((trimmed.to_string(), None));
+    let value = read_cli_login_uncached(KEYCHAIN_READ_TIMEOUT_BACKGROUND_SECS);
+    if matches!(value, CliLoginRead::NeedsPermission) {
+        CLI_AUTO_READ_BLOCKED.store(true, Ordering::Relaxed);
     }
-    None
+    if let Ok(mut guard) = CLI_READ_CACHE.lock() {
+        *guard = Some((std::time::Instant::now(), value.clone()));
+    }
+    value
+}
+
+fn forget_cli_read_cache() {
+    if let Ok(mut guard) = CLI_READ_CACHE.lock() {
+        *guard = None;
+    }
+}
+
+fn cli_token_rejected(token: &str) -> bool {
+    REJECTED_CLI_TOKEN
+        .lock()
+        .map(|g| *g == Some(token_fingerprint(token)))
+        .unwrap_or(false)
+}
+
+/// Drop every cached Claude snapshot so the next fetch reflects a sign-in,
+/// sign-out or account switch right away.
+fn invalidate_claude_caches() {
+    forget_cli_read_cache();
+    if let Ok(mut guard) = CLAUDE_CACHE.lock() {
+        *guard = None;
+    }
+    if let Ok(mut guard) = LAST_ACCOUNT_CACHE.lock() {
+        *guard = None;
+    }
+}
+
+// ── Resolution ──────────────────────────────────────────────────────────────
+
+/// Pick the login to use right now:
+/// 1. AgentHarbor's own sign-in (refreshed here when needed; own chain only).
+/// 2. Claude Code's login, borrowed read-only while its token is valid.
+/// 3. Otherwise a paused reason the UI can explain.
+fn resolve_claude_login() -> TokenResolution {
+    let mut offline = false;
+
+    if let Some(own) = own_login() {
+        let expires = own.expires_at_ms;
+        if let Some(token) = own.access_token.filter(|_| !is_expired(expires)) {
+            return TokenResolution::Ready { token, source: LoginSource::Own };
+        }
+        match refresh_own_login() {
+            RefreshOutcome::Refreshed(token) => {
+                return TokenResolution::Ready { token, source: LoginSource::Own };
+            }
+            RefreshOutcome::Offline => offline = true,
+            RefreshOutcome::Rejected => {}
+        }
+    }
+
+    let cli = read_cli_login();
+    if let CliLoginRead::Found(ref login) = cli {
+        if !is_expired(login.expires_at_ms) && !cli_token_rejected(&login.access_token) {
+            return TokenResolution::Ready {
+                token: login.access_token.clone(),
+                source: LoginSource::Cli,
+            };
+        }
+    }
+
+    TokenResolution::Paused(if offline {
+        PausedReason::Offline
+    } else if stored(KEY_SIGNIN_EXPIRED).is_some() {
+        PausedReason::SignInExpired
+    } else {
+        match cli {
+            CliLoginRead::Found(ref l) if cli_token_rejected(&l.access_token) => {
+                PausedReason::Rejected
+            }
+            CliLoginRead::Found(_) => PausedReason::CliIdle,
+            _ => PausedReason::NotSetUp,
+        }
+    })
+}
+
+/// Anthropic answered 401 to `token`. Make sure the next resolution does not
+/// hand back the same token.
+fn handle_rejected_token(token: &str, source: LoginSource) {
+    match source {
+        LoginSource::Own => {
+            if stored(KEY_REFRESH).is_some() {
+                // Drop only the access token; the next resolution refreshes
+                // our own chain.
+                forget(KEY_ACCESS);
+                forget(KEY_EXPIRES_AT);
+            } else {
+                mark_own_signin_expired();
+            }
+        }
+        LoginSource::Cli => {
+            if let Ok(mut guard) = REJECTED_CLI_TOKEN.lock() {
+                *guard = Some(token_fingerprint(token));
+            }
+            forget_cli_read_cache();
+        }
+    }
+}
+
+fn paused_limit_state(reason: PausedReason) -> LimitState {
+    LimitState::Unauthenticated {
+        message: reason.message().into(),
+        title: Some(reason.title().into()),
+        reason: Some(reason.code().into()),
+        next_check_at: Some(
+            (Utc::now() + chrono::Duration::seconds(PAUSED_RECHECK_SECS)).to_rfc3339(),
+        ),
+    }
+}
+
+/// Analytics for "no usable login". No network call was made. `connected`
+/// stays true when a login exists but is paused, so the UI shows the banner
+/// with next steps instead of the first-run connect screen.
+fn paused_analytics(reason: PausedReason) -> ProviderAnalytics {
+    let set_up = reason != PausedReason::NotSetUp;
+    ProviderAnalytics {
+        provider_id: "claude-code".into(),
+        provider_name: "Claude Code".into(),
+        status: ProviderStatus {
+            provider_id: "claude-code".into(),
+            provider_name: "Claude Code".into(),
+            connected: set_up,
+            connection_method: if set_up { "paused" } else { "none" }.into(),
+            account_email: None,
+            plan_name: None,
+            org_name: None,
+            error: if set_up { None } else { Some(reason.message().into()) },
+        },
+        rate_limits: vec![],
+        credit_usage: None,
+        token_counts: None,
+        limit_state: if set_up { Some(paused_limit_state(reason)) } else { None },
+        extra: HashMap::new(),
+        fetched_at: Utc::now().to_rfc3339(),
+    }
+}
+
+/// Cheap fingerprint of the login that would be used right now (no network,
+/// no refresh). Changes on sign-in, sign-out, account switch or expiry, so
+/// caches drop the previous account's snapshot immediately.
+pub fn current_credential_fingerprint() -> u64 {
+    if let Some(own) = own_login() {
+        if let Some(t) = own.access_token.as_deref() {
+            if !is_expired(own.expires_at_ms) {
+                return token_fingerprint(t);
+            }
+        }
+    }
+    if let CliLoginRead::Found(login) = read_cli_login() {
+        if !is_expired(login.expires_at_ms) {
+            return token_fingerprint(&login.access_token);
+        }
+    }
+    0
 }
 
 // ── OAuth PKCE Flow ─────────────────────────────────────────────────────────
@@ -412,187 +927,109 @@ fn generate_state() -> String {
     URL_SAFE_NO_PAD.encode(state_bytes)
 }
 
-// ── Token Resolution (silent only — NO keychain) ───────────────────────────
-
-/// Try to refresh an expired access token using the stored refresh token.
-/// Returns the new access token on success.
-fn try_refresh_access_token() -> Option<String> {
-    let refresh_token = token_store::get_provider_token("claude-code", "refresh-token")
-        .ok()
-        .flatten()
-        .filter(|s| !s.is_empty())?;
-
-    let client = reqwest::blocking::Client::builder()
-        .timeout(std::time::Duration::from_secs(10))
-        .build()
-        .ok()?;
-
-    let body = serde_json::json!({
-        "grant_type": "refresh_token",
-        "client_id": OAUTH_CLIENT_ID,
-        "refresh_token": refresh_token,
-    });
-
-    let resp = client
-        .post(OAUTH_TOKEN_URL)
-        .header("Content-Type", "application/json")
-        .json(&body)
-        .send()
-        .ok()?;
-
-    if !resp.status().is_success() {
-        return None;
-    }
-
-    let json: serde_json::Value = resp.json().ok()?;
-    let new_token = json.get("access_token")?.as_str()?;
-    if new_token.is_empty() {
-        return None;
-    }
-
-    // Save the refreshed token
-    let _ = token_store::store_provider_token("claude-code", "access-token", new_token);
-    // Update refresh token if a new one was issued
-    if let Some(new_rt) = json.get("refresh_token").and_then(|v| v.as_str()) {
-        if !new_rt.is_empty() {
-            let _ = token_store::store_provider_token("claude-code", "refresh-token", new_rt);
-        }
-    }
-
-    Some(new_token.to_string())
-}
-
-/// Resolve token WITHOUT touching keychain. Used by analytics fetchers.
-/// **Order matters for parity with the Claude Code CLI:** the terminal tool
-/// reads `~/.claude/.credentials.json` first. If we preferred AgentHarbor's
-/// vault, a still-valid in-app token could make `/oauth/*` succeed while the
-/// CLI shows `401 Invalid authentication credentials` for the on-disk token.
-/// So: **credentials file → app vault → refresh.**
-/// Cheap, side-effect-free fingerprint of whichever credential would be used
-/// right now (credentials file first, then the stored token — same order as
-/// `resolve_access_token_silent`, minus writes and refresh). Changes on
-/// logout/login with a different account, so caches can invalidate
-/// immediately instead of serving the previous account's snapshot.
-pub fn current_credential_fingerprint() -> u64 {
-    use std::hash::{Hash, Hasher};
-    let mut h = std::collections::hash_map::DefaultHasher::new();
-    if let Ok(creds) = read_auto_credentials() {
-        if let Some(t) = creds.access_token.filter(|t| !t.is_empty()) {
-            t.hash(&mut h);
-            return h.finish();
-        }
-    }
-    if let Ok(Some(t)) = token_store::get_provider_token("claude-code", "access-token") {
-        t.hash(&mut h);
-    }
-    h.finish()
-}
-
-fn resolve_access_token_silent() -> Result<(String, String), String> {
-    // 1. ~/.claude/.credentials.json — same file the CLI uses
-    if let Ok(creds) = read_auto_credentials() {
-        if let Some(token) = creds.access_token {
-            if !token.is_empty() {
-                let _ = token_store::store_provider_token("claude-code", "access-token", &token);
-                if let Some(ref rt) = creds.refresh_token {
-                    if !rt.is_empty() {
-                        let _ = token_store::store_provider_token("claude-code", "refresh-token", rt);
-                    }
-                }
-                return Ok((token, "credentials-file".into()));
-            }
-        }
-    }
-
-    // 2. AgentHarbor's stored token (in-app sign-in / keychain import) when
-    //    there is no usable token in the Claude credentials file.
-    if let Ok(Some(token)) = token_store::get_provider_token("claude-code", "access-token") {
-        if !token.is_empty() {
-            return Ok((token, "stored".into()));
-        }
-    }
-
-    // 3. Try refreshing with stored refresh token
-    if let Some(token) = try_refresh_access_token() {
-        return Ok((token, "refreshed".into()));
-    }
-
-    // 4. Last resort before surfacing "reconnect": Claude Code's own live
-    //    keychain entry (macOS only, cooldown-guarded).
-    if let Some(token) = keychain_live_token_fallback("") {
-        return Ok((token, "keychain-live".into()));
-    }
-
-    Err("No Claude credentials found silently. Use Sign In or Import from Keychain.".into())
-}
-
 // ── Tauri Commands: Auth Flow ───────────────────────────────────────────────
 
-/// Tier 0: Silent credential check — no keychain, no prompts, no API calls.
-/// Returns whether credentials were found and by which method.
+/// Silent check: is any Claude login available? Never shows a dialog. It may
+/// refresh AgentHarbor's own sign-in, so it runs off the UI thread.
 #[tauri::command]
-pub fn claude_check_silent_credentials() -> SilentCheckResult {
-    match resolve_access_token_silent() {
-        Ok((_, method)) => SilentCheckResult { found: true, method },
-        Err(_) => SilentCheckResult { found: false, method: "none".into() },
+pub async fn claude_check_silent_credentials() -> SilentCheckResult {
+    let status = tauri::async_runtime::spawn_blocking(check_connection)
+        .await
+        .ok();
+    match status {
+        Some(s) => SilentCheckResult { found: s.connected, method: s.connection_method },
+        None => SilentCheckResult { found: false, method: "none".into() },
     }
 }
 
-/// Option B: Import token from macOS Keychain.
-/// WILL trigger system password/Touch ID prompt.
-/// Only called after user explicitly consents via UI.
+/// "Use my Claude Code login": turn borrowing back on and read the CLI login
+/// now. macOS may show a permission dialog, which is expected because the
+/// user pressed the button. Nothing is copied, saved or changed.
 #[tauri::command]
-pub fn claude_import_from_keychain() -> KeychainImportResult {
-    match read_keychain_credentials() {
-        Ok((access_token, refresh_token)) => {
-            // Save access token to AgentHarbor's store
-            if let Err(e) = token_store::store_provider_token("claude-code", "access-token", &access_token) {
-                return KeychainImportResult {
-                    success: false,
-                    method: "keychain".into(),
-                    error: Some(format!("Token found but failed to save: {}", e)),
-                };
-            }
-            // Also save the refresh token if present — needed for profile/account API calls
-            if let Some(ref rt) = refresh_token {
-                let _ = token_store::store_provider_token("claude-code", "refresh-token", rt);
-            }
-            KeychainImportResult { success: true, method: "keychain".into(), error: None }
-        }
-        Err(e) => KeychainImportResult {
+pub async fn claude_use_cli_login() -> CliLoginResult {
+    tauri::async_runtime::spawn_blocking(use_cli_login_sync)
+        .await
+        .unwrap_or_else(|_| CliLoginResult {
             success: false,
-            method: "keychain".into(),
-            error: Some(e),
+            message: "Something went wrong. Please try again.".into(),
+        })
+}
+
+fn use_cli_login_sync() -> CliLoginResult {
+    use std::sync::atomic::Ordering;
+    forget(KEY_CLI_BORROW_OFF);
+    CLI_AUTO_READ_BLOCKED.store(false, Ordering::Relaxed);
+    if let Ok(mut guard) = REJECTED_CLI_TOKEN.lock() {
+        *guard = None;
+    }
+    invalidate_claude_caches();
+
+    let read = read_cli_login_uncached(KEYCHAIN_READ_TIMEOUT_INTERACTIVE_SECS);
+    if matches!(read, CliLoginRead::NeedsPermission) {
+        CLI_AUTO_READ_BLOCKED.store(true, Ordering::Relaxed);
+    }
+    if let Ok(mut guard) = CLI_READ_CACHE.lock() {
+        *guard = Some((std::time::Instant::now(), read.clone()));
+    }
+
+    match read {
+        CliLoginRead::Found(ref login) if !is_expired(login.expires_at_ms) => CliLoginResult {
+            success: true,
+            message: "Connected using your Claude Code login.".into(),
+        },
+        CliLoginRead::Found(_) => CliLoginResult {
+            success: true,
+            message: "Found your Claude Code login. It is idle right now, so your usage will \
+                      appear after you send Claude Code any message."
+                .into(),
+        },
+        CliLoginRead::Missing => CliLoginResult {
+            success: false,
+            message: "We could not find a Claude Code login for this user. Open Claude Code in \
+                      the terminal and sign in, or use Sign in with Claude above."
+                .into(),
+        },
+        CliLoginRead::NeedsPermission => CliLoginResult {
+            success: false,
+            message: "macOS did not allow access. Press the button again and choose Always \
+                      Allow when macOS asks."
+                .into(),
         },
     }
 }
 
-/// Option A: Store a token provided by the user (after browser sign-in).
+/// Store an access token the user pasted manually. It has no refresh token,
+/// so when it expires the user is asked to sign in again.
 #[tauri::command]
 pub fn claude_store_manual_token(token: String) -> Result<String, String> {
-    if token.trim().is_empty() {
-        return Err("Token cannot be empty".into());
+    let token = token.trim();
+    if token.is_empty() {
+        return Err("Paste a token first.".into());
     }
 
-    // Quick validation: try fetching profile
     let extra_headers = http::headers(&[("anthropic-beta", "oauth-2025-04-20")]);
     let _profile: serde_json::Value = http::authed_get(
         "https://api.anthropic.com/api/oauth/profile",
-        token.trim(),
+        token,
         Some(extra_headers),
-    ).map_err(|e| format!("Token validation failed: {}", e))?;
+    )
+    .map_err(|_| "Claude did not accept that token. Check it and try again.".to_string())?;
 
-    // Token is valid — save it
-    token_store::store_provider_token("claude-code", "access-token", token.trim())
-        .map_err(|e| format!("Failed to save token: {}", e))?;
-
+    forget(KEY_REFRESH);
+    save_own_tokens(token, None, None);
+    forget(KEY_CLI_BORROW_OFF);
+    invalidate_claude_caches();
     Ok("Token saved successfully".into())
 }
 
-/// Disconnect: remove stored token.
+/// Disconnect: forget AgentHarbor's own sign-in and stop borrowing the
+/// Claude Code login until the user turns it back on. Claude Code itself is
+/// not touched.
 #[tauri::command]
 pub fn claude_disconnect() -> Result<(), String> {
-    let _ = token_store::delete_provider_token("claude-code", "access-token");
+    clear_own_login();
+    store(KEY_CLI_BORROW_OFF, "1");
+    invalidate_claude_caches();
     Ok(())
 }
 
@@ -620,41 +1057,54 @@ pub fn claude_start_oauth() -> Result<String, String> {
     Ok(url)
 }
 
-/// Complete OAuth flow: exchange the auth code for an access token.
-/// The user pastes the full code from the callback page (code#state format or just code).
+/// Complete OAuth flow: exchange the pasted code for AgentHarbor's OWN tokens.
+/// Runs off the UI thread because it makes a network call.
 #[tauri::command]
-pub fn claude_exchange_oauth_code(auth_code: String) -> Result<String, String> {
+pub async fn claude_exchange_oauth_code(auth_code: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || exchange_oauth_code_sync(auth_code))
+        .await
+        .map_err(|_| "Something went wrong. Please try again.".to_string())?
+}
+
+fn exchange_oauth_code_sync(auth_code: String) -> Result<String, String> {
+    const TRY_AGAIN: &str = "Click Sign in with Claude again and paste the new code.";
+
     let auth_code = auth_code.trim().to_string();
     if auth_code.is_empty() {
-        return Err("Auth code cannot be empty".into());
+        return Err("Paste the code from the Claude page first.".into());
     }
 
-    // Retrieve stored PKCE verifier and state
-    let (code_verifier, _expected_state) = {
-        let guard = OAUTH_STATE.lock().map_err(|e| format!("Lock error: {}", e))?;
-        guard.clone().ok_or("No OAuth flow in progress. Click 'Sign In' first.")?
-    };
+    let (code_verifier, expected_state) = OAUTH_STATE
+        .lock()
+        .ok()
+        .and_then(|guard| guard.clone())
+        .ok_or_else(|| {
+            "Click Sign in with Claude first, then paste the code it shows you.".to_string()
+        })?;
 
-    // The callback page shows "code#state" — split if present
-    let code = if auth_code.contains('#') {
-        auth_code.split('#').next().unwrap_or(&auth_code).to_string()
-    } else {
-        auth_code
+    // The Claude page shows "code#state". When the state is present it must
+    // match the sign-in this window started, so a code from someone else's
+    // sign-in attempt cannot be slipped in (CSRF protection).
+    let (code, pasted_state) = match auth_code.split_once('#') {
+        Some((c, s)) => (c.trim().to_string(), Some(s.trim().to_string())),
+        None => (auth_code.clone(), None),
     };
-
-    // Retrieve stored state for the exchange
-    let stored_state = {
-        let guard = OAUTH_STATE.lock().map_err(|e| format!("Lock error: {}", e))?;
-        guard.as_ref().map(|(_, s)| s.clone()).unwrap_or_default()
-    };
+    if let Some(ref s) = pasted_state {
+        if *s != expected_state {
+            return Err(format!("This code belongs to a different sign-in attempt. {TRY_AGAIN}"));
+        }
+    }
+    if code.is_empty() {
+        return Err(format!("That code looks empty. {TRY_AGAIN}"));
+    }
 
     // Exchange code for access token via api.anthropic.com (no Cloudflare)
-    // NOTE: anthropic-beta header must NOT be included — it causes "Invalid request format"
-    // NOTE: state param IS required — without it the endpoint rejects the request
+    // NOTE: anthropic-beta header must NOT be included: it causes "Invalid request format"
+    // NOTE: state param IS required: without it the endpoint rejects the request
     let client = reqwest::blocking::Client::builder()
         .timeout(std::time::Duration::from_secs(15))
         .build()
-        .map_err(|e| format!("HTTP client error: {}", e))?;
+        .map_err(|_| "Something went wrong. Please try again.".to_string())?;
 
     let body = serde_json::json!({
         "grant_type": "authorization_code",
@@ -662,7 +1112,7 @@ pub fn claude_exchange_oauth_code(auth_code: String) -> Result<String, String> {
         "code": code,
         "redirect_uri": OAUTH_REDIRECT_URI,
         "code_verifier": code_verifier,
-        "state": stored_state,
+        "state": expected_state,
     });
 
     let resp = client
@@ -670,32 +1120,34 @@ pub fn claude_exchange_oauth_code(auth_code: String) -> Result<String, String> {
         .header("Content-Type", "application/json")
         .json(&body)
         .send()
-        .map_err(|e| format!("Token exchange request failed: {}", e))?;
+        .map_err(|_| {
+            "Could not reach Claude. Check your internet connection and try again.".to_string()
+        })?;
 
-    let status = resp.status();
-    let body = resp.text().map_err(|e| format!("Failed to read response: {}", e))?;
-
-    if !status.is_success() {
-        return Err(format!("Token exchange failed ({}): {}", status, body));
+    if !resp.status().is_success() {
+        return Err(format!(
+            "That code did not work. It may have expired or been copied only partly. {TRY_AGAIN}"
+        ));
     }
 
-    let json: serde_json::Value = serde_json::from_str(&body)
-        .map_err(|e| format!("Failed to parse token response: {}", e))?;
-
-    let access_token = json.get("access_token")
+    let json: serde_json::Value = resp
+        .json()
+        .map_err(|_| format!("Claude did not finish the sign-in. {TRY_AGAIN}"))?;
+    let access_token = json
+        .get("access_token")
         .and_then(|v| v.as_str())
-        .ok_or("No access_token in response")?;
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| format!("Claude did not finish the sign-in. {TRY_AGAIN}"))?;
 
-    let refresh_token = json.get("refresh_token")
-        .and_then(|v| v.as_str());
-
-    // Save tokens to our store
-    token_store::store_provider_token("claude-code", "access-token", access_token)
-        .map_err(|e| format!("Failed to save access token: {}", e))?;
-
-    if let Some(rt) = refresh_token {
-        let _ = token_store::store_provider_token("claude-code", "refresh-token", rt);
-    }
+    save_own_tokens(
+        access_token,
+        json.get("refresh_token").and_then(|v| v.as_str()),
+        json.get("expires_in").and_then(|v| v.as_i64()),
+    );
+    // Signing in means "connect me": borrowing the CLI login (as a fallback)
+    // is allowed again too.
+    forget(KEY_CLI_BORROW_OFF);
+    invalidate_claude_caches();
 
     // Clear PKCE state
     if let Ok(mut guard) = OAUTH_STATE.lock() {
@@ -973,7 +1425,7 @@ fn derive_claude_limit_state(
                 .unwrap_or_else(|| {
                     "Stored Claude credentials are no longer valid.".to_string()
                 });
-            return LimitState::Unauthenticated { message: friendly };
+            return LimitState::unauthenticated(friendly);
         }
     }
 
@@ -1232,8 +1684,11 @@ pub fn fetch_claude_analytics() -> ProviderAnalytics {
         return result;
     }
 
-    // Cache successful results
-    if result.status.connected {
+    // Cache successful results. A paused result is never cached: while paused
+    // every cycle re-checks the logins (locally, no network), so the UI's
+    // "next check" countdown is real.
+    let paused = matches!(result.limit_state, Some(LimitState::Unauthenticated { .. }));
+    if result.status.connected && !paused {
         if let Ok(mut guard) = CLAUDE_CACHE.lock() {
             *guard = Some(ClaudeCacheEntry {
                 data: result.clone(),
@@ -1246,48 +1701,32 @@ pub fn fetch_claude_analytics() -> ProviderAnalytics {
     result
 }
 
-fn fetch_claude_analytics_uncached() -> ProviderAnalytics {
-    let now = Utc::now().to_rfc3339();
+/// One pass of the /usage and /profile calls with a single token.
+struct UsageProfileFetch {
+    usage: Option<ClaudeUsageResponse>,
+    profile: Option<ClaudeProfileResponse>,
+    oauth429: Option<(Option<u64>, String)>,
+    oauth401: Option<String>,
+}
 
-    let (token, method) = match resolve_access_token_silent() {
-        Ok(t) => t,
-        Err(e) => {
-            return ProviderAnalytics {
-                provider_id: "claude-code".into(),
-                provider_name: "Claude Code".into(),
-                status: ProviderStatus {
-                    provider_id: "claude-code".into(),
-                    provider_name: "Claude Code".into(),
-                    connected: false,
-                    connection_method: "none".into(),
-                    account_email: None,
-                    plan_name: None,
-                    org_name: None,
-                    error: Some(e),
-                },
-                rate_limits: vec![],
-                credit_usage: None,
-                token_counts: None,
-                limit_state: None,
-                extra: HashMap::new(),
-                fetched_at: now,
-            };
-        }
-    };
+impl UsageProfileFetch {
+    /// Anthropic refused the login itself (not just one endpoint).
+    fn login_refused(&self) -> bool {
+        self.oauth401.is_some() && self.usage.is_none() && self.profile.is_none()
+    }
+}
 
+fn fetch_usage_and_profile(token: &str) -> UsageProfileFetch {
     let extra_headers = http::headers(&[("anthropic-beta", "oauth-2025-04-20")]);
 
-    // Fetch usage + profile with the current token. Capture both 429
-    // (rate-limited) and 401 (invalid creds) so derive_claude_limit_state
-    // can surface a "Reconnect" banner instead of mislabeling 401-driven
-    // 429s on /usage as plain rate limiting.
-    let mut active_token = token;
+    // Capture both 429 (rate-limited) and 401 (invalid creds) so the caller
+    // can tell a refused login apart from plain rate limiting.
     let mut oauth429: Option<(Option<u64>, String)> = None;
     let mut oauth401: Option<String> = None;
 
     let mut usage: Option<ClaudeUsageResponse> = match http::authed_get(
         "https://api.anthropic.com/api/oauth/usage",
-        &active_token,
+        token,
         Some(extra_headers.clone()),
     ) {
         Ok(u) => Some(u),
@@ -1303,7 +1742,7 @@ fn fetch_claude_analytics_uncached() -> ProviderAnalytics {
     };
 
     // A burst 429 with a tiny Retry-After is transient (several local agents
-    // share these endpoints) — honor it once instead of surfacing a sticky
+    // share these endpoints): honor it once instead of surfacing a sticky
     // RateLimited state for a whole refresh cycle.
     if usage.is_none() {
         if let Some((Some(retry), _)) = oauth429 {
@@ -1311,7 +1750,7 @@ fn fetch_claude_analytics_uncached() -> ProviderAnalytics {
                 std::thread::sleep(std::time::Duration::from_secs(retry.clamp(1, 5)));
                 match http::authed_get(
                     "https://api.anthropic.com/api/oauth/usage",
-                    &active_token,
+                    token,
                     Some(extra_headers.clone()),
                 ) {
                     Ok(u) => {
@@ -1330,10 +1769,10 @@ fn fetch_claude_analytics_uncached() -> ProviderAnalytics {
         }
     }
 
-    let mut profile: Option<ClaudeProfileResponse> = match http::authed_get::<ClaudeProfileResponse>(
+    let profile: Option<ClaudeProfileResponse> = match http::authed_get::<ClaudeProfileResponse>(
         "https://api.anthropic.com/api/oauth/profile",
-        &active_token,
-        Some(extra_headers.clone()),
+        token,
+        Some(extra_headers),
     ) {
         Ok(p) => Some(p),
         Err(HttpCallError::Unsuccessful { status: 401, body, .. }) => {
@@ -1345,58 +1784,46 @@ fn fetch_claude_analytics_uncached() -> ProviderAnalytics {
         Err(_) => None,
     };
 
-    // If profile or usage is empty (token may be expired), try refreshing and retrying both
-    let usage_empty = usage.is_none() || usage.as_ref().and_then(|u| u.five_hour.as_ref()).is_none();
-    let profile_empty = profile.is_none() || profile.as_ref().and_then(|p| p.account.as_ref()).is_none();
-    if usage_empty || profile_empty {
-        // Refresh with the stored refresh token; when that fails (rotated or
-        // revoked), fall back to Claude Code's own live keychain token before
-        // letting the 401 surface as a reconnect banner.
-        let recovered = try_refresh_access_token()
-            .or_else(|| keychain_live_token_fallback(&active_token));
-        if let Some(new_token) = recovered {
-            active_token = new_token;
-            let fresh_headers = http::headers(&[("anthropic-beta", "oauth-2025-04-20")]);
-            // Clear any previous 429/401 captures — a successful retry on
-            // the new token shouldn't flag the user as unauthenticated.
-            if usage_empty {
-                oauth429 = None;
-                oauth401 = None;
-                usage = match http::authed_get(
-                    "https://api.anthropic.com/api/oauth/usage",
-                    &active_token,
-                    Some(fresh_headers.clone()),
-                ) {
-                    Ok(u) => Some(u),
-                    Err(HttpCallError::RateLimited { retry_after_secs, body, .. }) => {
-                        oauth429 = Some((retry_after_secs, body));
-                        None
-                    }
-                    Err(HttpCallError::Unsuccessful { status: 401, body, .. }) => {
-                        oauth401 = Some(body);
-                        None
-                    }
-                    Err(_) => None,
-                };
+    UsageProfileFetch { usage, profile, oauth429, oauth401 }
+}
+
+fn fetch_claude_analytics_uncached() -> ProviderAnalytics {
+    let now = Utc::now().to_rfc3339();
+
+    let (mut active_token, mut source) = match resolve_claude_login() {
+        TokenResolution::Ready { token, source } => (token, source),
+        TokenResolution::Paused(reason) => return paused_analytics(reason),
+    };
+
+    let mut fetched = fetch_usage_and_profile(&active_token);
+
+    // Only a real 401 means the login was refused. An empty `five_hour`
+    // window is normal (Enterprise plans have none) and must NOT trigger a
+    // refresh: the old code refreshed on empty data, which could spend a
+    // borrowed Claude Code ticket every cycle and log the CLI out.
+    if fetched.login_refused() {
+        handle_rejected_token(&active_token, source);
+        match resolve_claude_login() {
+            TokenResolution::Ready { token, source: next } if token != active_token => {
+                active_token = token;
+                source = next;
+                fetched = fetch_usage_and_profile(&active_token);
             }
-            if profile_empty {
-                profile = match http::authed_get::<ClaudeProfileResponse>(
-                    "https://api.anthropic.com/api/oauth/profile",
-                    &active_token,
-                    Some(fresh_headers),
-                ) {
-                    Ok(p) => Some(p),
-                    Err(HttpCallError::Unsuccessful { status: 401, body, .. }) => {
-                        if oauth401.is_none() {
-                            oauth401 = Some(body);
-                        }
-                        None
-                    }
-                    Err(_) => None,
-                };
-            }
+            TokenResolution::Ready { .. } => {}
+            TokenResolution::Paused(reason) => return paused_analytics(reason),
+        }
+        if fetched.login_refused() {
+            handle_rejected_token(&active_token, source);
+            return paused_analytics(match resolve_claude_login() {
+                TokenResolution::Paused(reason) => reason,
+                // A third login exists; the next cycle will try it.
+                TokenResolution::Ready { .. } => PausedReason::Rejected,
+            });
         }
     }
+
+    let method = source.method().to_string();
+    let UsageProfileFetch { usage, profile, oauth429, mut oauth401 } = fetched;
 
     // Fetch /api/oauth/account; fall back to last successful snapshot when
     // it 429s (Anthropic throttles the account endpoint aggressively once
@@ -1450,7 +1877,12 @@ fn fetch_claude_analytics_uncached() -> ProviderAnalytics {
     // Classify plan before deriving limit state so we can suppress plan-irrelevant flags.
     let plan_tier = classify_plan(profile.as_ref().and_then(|p| p.organization.as_ref()));
     let limit_state =
-        derive_claude_limit_state(&usage, &profile, &account, &rate_limits, oauth429, oauth401, plan_tier);
+        match derive_claude_limit_state(&usage, &profile, &account, &rate_limits, oauth429, oauth401, plan_tier) {
+            // Raw API wording is not for users: swap in the plain-language
+            // "paused" state with next steps and the next-check time.
+            LimitState::Unauthenticated { .. } => paused_limit_state(PausedReason::Rejected),
+            other => other,
+        };
 
     if had_oauth_401 {
         if let Ok(mut guard) = CLAUDE_CACHE.lock() {
@@ -1594,8 +2026,12 @@ fn fetch_claude_analytics_uncached() -> ProviderAnalytics {
 
         (email, plan, org_name)
     } else {
-        let creds = read_auto_credentials().ok();
-        let plan = creds.as_ref().and_then(|c| c.subscription_type.clone());
+        // Profile unavailable: fall back to the plan Claude Code recorded with
+        // its login (read-only, same borrowed read as above).
+        let plan = match read_cli_login() {
+            CliLoginRead::Found(login) => login.subscription_type,
+            _ => None,
+        };
         (None, plan, None)
     };
 
@@ -1888,7 +2324,10 @@ fn enrich_with_today_stats(extra: &mut HashMap<String, serde_json::Value>) {
 
 /// Fetch the full account data from /api/oauth/account (silent only).
 pub fn fetch_claude_account() -> Result<serde_json::Value, String> {
-    let (token, _) = resolve_access_token_silent()?;
+    let token = match resolve_claude_login() {
+        TokenResolution::Ready { token, .. } => token,
+        TokenResolution::Paused(reason) => return Err(reason.message().into()),
+    };
     let extra_headers = http::headers(&[("anthropic-beta", "oauth-2025-04-20")]);
     http::authed_get::<serde_json::Value>(
         "https://api.anthropic.com/api/oauth/account",
@@ -1898,29 +2337,28 @@ pub fn fetch_claude_account() -> Result<serde_json::Value, String> {
     .map_err(String::from)
 }
 
-/// Check if credentials exist silently (without API calls or keychain).
+/// Is any Claude login available? No API calls and no dialogs; it may refresh
+/// AgentHarbor's own sign-in. A paused login still counts as connected so the
+/// UI explains the next step instead of showing the first-run connect screen.
 pub fn check_connection() -> ProviderStatus {
-    match resolve_access_token_silent() {
-        Ok((_, method)) => ProviderStatus {
-            provider_id: "claude-code".into(),
-            provider_name: "Claude Code".into(),
-            connected: true,
-            connection_method: method,
-            account_email: None,
-            plan_name: None,
-            org_name: None,
-            error: None,
-        },
-        Err(e) => ProviderStatus {
-            provider_id: "claude-code".into(),
-            provider_name: "Claude Code".into(),
-            connected: false,
-            connection_method: "none".into(),
-            account_email: None,
-            plan_name: None,
-            org_name: None,
-            error: Some(e),
-        },
+    let (connected, method, error) = match resolve_claude_login() {
+        TokenResolution::Ready { source, .. } => (true, source.method().to_string(), None),
+        TokenResolution::Paused(PausedReason::NotSetUp) => (
+            false,
+            "none".to_string(),
+            Some(PausedReason::NotSetUp.message().to_string()),
+        ),
+        TokenResolution::Paused(_) => (true, "paused".to_string(), None),
+    };
+    ProviderStatus {
+        provider_id: "claude-code".into(),
+        provider_name: "Claude Code".into(),
+        connected,
+        connection_method: method,
+        account_email: None,
+        plan_name: None,
+        org_name: None,
+        error,
     }
 }
 
@@ -2136,7 +2574,7 @@ mod derive_limit_state_tests {
         );
         assert!(matches!(
             s,
-            LimitState::Unauthenticated { ref message } if message.contains("Invalid authentication credentials")
+            LimitState::Unauthenticated { ref message, .. } if message.contains("Invalid authentication credentials")
         ));
     }
 
@@ -2189,5 +2627,109 @@ mod derive_limit_state_tests {
             !matches!(s, LimitState::ApiDisabled { .. }),
             "out_of_credits must not show for Pro plans, got: {s:?}"
         );
+    }
+}
+
+/// Pure helpers of the login logic. Nothing here touches the real token file
+/// or the Keychain.
+#[cfg(test)]
+mod auth_tests {
+    use super::*;
+
+    #[test]
+    fn parses_claude_code_wrapper_and_ignores_mcp_tokens() {
+        let raw = r#"{
+            "claudeAiOauth": {"accessToken":"at-1","refreshToken":"rt-1","expiresAt":1900000000000,"subscriptionType":"team"},
+            "mcpOAuth": {"srv|1": {"accessToken":"mcp-secret"}}
+        }"#;
+        let login = parse_cli_login(raw).expect("wrapper should parse");
+        assert_eq!(login.access_token, "at-1");
+        assert_eq!(login.expires_at_ms, Some(1_900_000_000_000));
+        assert_eq!(login.subscription_type.as_deref(), Some("team"));
+    }
+
+    #[test]
+    fn parses_bare_object_and_hex_encoded_secret() {
+        let bare = r#"{"accessToken":"at-2","expiresAt":5}"#;
+        assert_eq!(parse_cli_login(bare).unwrap().access_token, "at-2");
+
+        let hex: String = bare.bytes().map(|b| format!("{b:02x}")).collect();
+        assert_eq!(parse_cli_login(&hex).unwrap().access_token, "at-2");
+    }
+
+    #[test]
+    fn mcp_only_credentials_file_is_not_a_claude_login() {
+        // The real ~/.claude/.credentials.json on macOS can hold only MCP
+        // tokens; it must never be mistaken for a Claude login.
+        let raw = r#"{"mcpOAuth":{"srv|1":{"accessToken":"mcp-secret"}}}"#;
+        assert!(parse_cli_login(raw).is_none());
+        assert!(parse_cli_login("").is_none());
+        assert!(parse_cli_login(r#"{"claudeAiOauth":{"accessToken":""}}"#).is_none());
+    }
+
+    #[test]
+    fn decode_hex_rejects_non_hex() {
+        assert_eq!(decode_hex("6869").as_deref(), Some("hi"));
+        assert!(decode_hex("abc").is_none()); // odd length
+        assert!(decode_hex("zz").is_none());
+        assert!(decode_hex("").is_none());
+    }
+
+    #[test]
+    fn expiry_uses_safety_margin() {
+        let now = now_ms();
+        assert!(is_expired(Some(now - 1)));
+        // Inside the 5-minute margin counts as expired already.
+        assert!(is_expired(Some(now + TOKEN_EXPIRY_MARGIN_MS - 1_000)));
+        assert!(!is_expired(Some(now + TOKEN_EXPIRY_MARGIN_MS + 60_000)));
+        // Unknown expiry: try the token.
+        assert!(!is_expired(None));
+    }
+
+    #[test]
+    fn paused_state_carries_copy_reason_and_next_check() {
+        let state = paused_limit_state(PausedReason::CliIdle);
+        let LimitState::Unauthenticated { message, title, reason, next_check_at } = state else {
+            panic!("expected Unauthenticated");
+        };
+        assert_eq!(reason.as_deref(), Some("cli_idle"));
+        assert_eq!(title.as_deref(), Some("Claude usage is paused"));
+        assert!(message.contains("Open Claude Code"));
+        let next = chrono::DateTime::parse_from_rfc3339(&next_check_at.unwrap()).unwrap();
+        let secs = (next.with_timezone(&Utc) - Utc::now()).num_seconds();
+        assert!((PAUSED_RECHECK_SECS - 5..=PAUSED_RECHECK_SECS).contains(&secs), "{secs}");
+    }
+
+    #[test]
+    fn not_set_up_is_reported_as_disconnected_without_banner() {
+        let a = paused_analytics(PausedReason::NotSetUp);
+        assert!(!a.status.connected);
+        assert!(a.limit_state.is_none());
+        assert!(a.status.error.is_some());
+
+        let b = paused_analytics(PausedReason::SignInExpired);
+        assert!(b.status.connected, "a paused login should show the banner, not the connect screen");
+        assert!(matches!(b.limit_state, Some(LimitState::Unauthenticated { .. })));
+    }
+
+    #[test]
+    fn user_copy_is_plain_and_unique() {
+        let all = [
+            PausedReason::CliIdle,
+            PausedReason::SignInExpired,
+            PausedReason::Rejected,
+            PausedReason::Offline,
+            PausedReason::NotSetUp,
+        ];
+        let mut codes = std::collections::HashSet::new();
+        for r in all {
+            assert!(codes.insert(r.code()), "duplicate code {}", r.code());
+            for text in [r.title(), r.message()] {
+                assert!(!text.contains('\u{2014}'), "em dash in {:?}", r);
+                for jargon in ["OAuth", "token", "401", "Keychain", "credential"] {
+                    assert!(!text.contains(jargon), "jargon {jargon:?} in {:?}", r);
+                }
+            }
+        }
     }
 }

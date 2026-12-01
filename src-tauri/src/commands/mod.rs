@@ -1,6 +1,7 @@
 pub mod agents;
 pub mod ai_tracking;
 pub mod backup;
+pub mod claude_agents;
 pub mod claude_history;
 pub mod claude_metadata;
 pub mod codex;

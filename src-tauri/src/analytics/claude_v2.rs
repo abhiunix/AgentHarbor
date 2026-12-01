@@ -733,7 +733,8 @@ fn build_overview(time_range: &str, force_refresh: bool) -> ClaudeV2Overview {
 
     // Active sessions
     let active_sessions = claude_history::get_claude_active_sessions().unwrap_or_default();
-    let active_session_count = active_sessions.iter().filter(|s| s.is_running).count() as u32;
+    // Same verified count as the tray badge and the agents panel.
+    let active_session_count = crate::commands::claude_agents::active_agent_count() as u32;
 
     // App info
     let app_info = claude_metadata::get_claude_app_info().unwrap_or_default();
@@ -1046,7 +1047,14 @@ pub async fn get_claude_v2_overview(time_range: String, force_refresh: bool) -> 
         let fp = claude::current_credential_fingerprint();
         if let Ok(cache) = CACHE.lock() {
             if let Some(entry) = cache.overview.get(&time_range) {
-                if entry.is_valid(cache.ttl_seconds, fp) {
+                // A paused login is re-checked on every call (cheap: local
+                // login check, cached corpus) so "Check now" and the countdown
+                // reflect reality instead of a stale snapshot.
+                let paused = matches!(
+                    entry.data.limit_state,
+                    Some(LimitState::Unauthenticated { .. })
+                );
+                if !paused && entry.is_valid(cache.ttl_seconds, fp) {
                     return Ok(entry.data.clone());
                 }
             }

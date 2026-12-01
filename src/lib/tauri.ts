@@ -2680,6 +2680,52 @@ export async function getClaudeRetentionStatus(): Promise<ClaudeRetentionStatus>
   return invoke<ClaudeRetentionStatus>("get_claude_retention_status");
 }
 
+/** A running Claude Code session (mirrors Rust `commands::claude_agents::ClaudeAgent`). */
+export interface ClaudeAgent {
+  session_id: string;
+  pid: number;
+  /** Session name, or the folder name when the session has none. */
+  title: string;
+  folder: string;
+  cwd: string;
+  branch: string | null;
+  /** Display name such as "Opus 5.5". */
+  model: string | null;
+  kind: "terminal" | "background" | "vscode" | "desktop";
+  status: "working" | "waiting" | "unknown";
+  started_at_ms: number;
+  /** Estimated from the tokens this session used. */
+  cost_usd: number | null;
+  context_tokens: number | null;
+  context_window: number | null;
+  /** False where the app cannot prove the process identity. */
+  can_stop: boolean;
+}
+
+export interface StopAgentOutcome {
+  session_id: string;
+  result: "stopped" | "still_running" | "not_found" | "not_allowed" | "failed";
+  /** Plain-language text for the user. */
+  message: string;
+}
+
+/** Running Claude Code sessions on this machine, verified and with details. */
+export async function getClaudeAgents(): Promise<ClaudeAgent[]> {
+  return invoke<ClaudeAgent[]>("get_claude_agents");
+}
+
+/**
+ * Stop sessions by id. The backend re-checks each one against Claude Code's
+ * own session files and the live process list before signalling it.
+ * `force` ends a session immediately instead of asking it to exit cleanly.
+ */
+export async function stopClaudeAgents(
+  sessionIds: string[],
+  force = false,
+): Promise<StopAgentOutcome[]> {
+  return invoke<StopAgentOutcome[]>("stop_claude_agents", { sessionIds, force });
+}
+
 export interface CodexAgentNode {
   session_id: string;
   rollout_path: string;

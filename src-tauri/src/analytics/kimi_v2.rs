@@ -997,9 +997,9 @@ pub fn fetch_kimi_usage_limits() -> UsageBundleResult {
                     connected: false,
                     method: "none".into(),
                     rate_limits: Vec::new(),
-                    limit_state: Some(LimitState::Unauthenticated {
-                        message: e.trim_start_matches(kimi_auth::ERR_UNAUTHORIZED).trim().into(),
-                    }),
+                    limit_state: Some(LimitState::unauthenticated(
+                        e.trim_start_matches(kimi_auth::ERR_UNAUTHORIZED).trim(),
+                    )),
                     auth_mode,
                     moonshot_balance: None,
                     moonshot_source: "none".into(),
@@ -1032,9 +1032,7 @@ pub fn fetch_kimi_usage_limits() -> UsageBundleResult {
                 connected: false,
                 method: "none".into(),
                 rate_limits: Vec::new(),
-                limit_state: Some(LimitState::Unauthenticated {
-                    message: "Kimi session expired.".into(),
-                }),
+                limit_state: Some(LimitState::unauthenticated("Kimi session expired.")),
                 auth_mode,
                 moonshot_balance: None,
                 moonshot_source: "none".into(),

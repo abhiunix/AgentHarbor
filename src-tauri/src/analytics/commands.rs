@@ -183,6 +183,35 @@ fn describe_api_disabled(reason: &str, org_name: &str) -> (String, String) {
     }
 }
 
+/// Notification text for a provider whose login stopped working. Providers
+/// that explain the cause (title + reason) get their own plain-language copy;
+/// the rest keep the generic wording.
+fn unauthenticated_notification(provider_label: &str, state: &LimitState) -> (String, String) {
+    if let LimitState::Unauthenticated {
+        title: Some(title),
+        message,
+        reason: Some(_),
+        ..
+    } = state
+    {
+        return (title.clone(), message.clone());
+    }
+    (
+        format!("{} needs to reconnect", provider_label),
+        "Stored credentials are no longer valid. Sign in again to keep tracking usage.".into(),
+    )
+}
+
+/// The value saved for notification de-duplication. `next_check_at` changes
+/// every cycle, so it is dropped to avoid rewriting the file each minute.
+fn limit_state_for_persist(state: &LimitState) -> LimitState {
+    let mut persisted = state.clone();
+    if let LimitState::Unauthenticated { next_check_at, .. } = &mut persisted {
+        *next_check_at = None;
+    }
+    persisted
+}
+
 fn limit_notification_for_transition(
     provider_label: &str,
     prev: Option<&LimitState>,
@@ -250,11 +279,7 @@ fn limit_notification_for_transition(
             if matches!(prev, Some(Unauthenticated { .. })) {
                 return None;
             }
-            Some((
-                format!("{} needs to reconnect", provider_label),
-                "Stored credentials are no longer valid. Sign in again to keep tracking usage."
-                    .into(),
-            ))
+            Some(unauthenticated_notification(provider_label, new))
         }
         Approaching {
             worst_pct,
@@ -312,10 +337,7 @@ fn limit_notification_first_fetch(
                 format!("Slow down — {}.", when),
             ))
         }
-        Unauthenticated { .. } => Some((
-            format!("{} needs to reconnect", provider_label),
-            "Stored credentials are no longer valid. Sign in again to keep tracking usage.".into(),
-        )),
+        Unauthenticated { .. } => Some(unauthenticated_notification(provider_label, new)),
         Reached { resets_at, .. } => {
             let countdown = format_limit_countdown(resets_at.as_ref());
             Some((
@@ -366,7 +388,7 @@ fn maybe_emit_limit_notifications(app: &AppHandle<Wry>, summary: &TraySummary) {
             if let Some((title, body)) = msg {
                 let _ = app.notification().builder().title(title).body(body).show();
             }
-            if let Ok(v) = serde_json::to_value(nls) {
+            if let Ok(v) = serde_json::to_value(limit_state_for_persist(nls)) {
                 persist.providers.insert(p.provider_id.clone(), v);
             }
         } else {
@@ -1144,9 +1166,9 @@ fn build_tray_summary() -> TraySummary {
         .iter_mut()
         .find(|p| p.provider_id == "claude-code")
     {
-        let n = crate::commands::claude_history::get_claude_active_sessions()
-            .map(|s| s.iter().filter(|x| x.is_running).count())
-            .unwrap_or(0);
+        // Verified count (owner, binary and start time checked), so a stale
+        // session file whose PID was reused never inflates the badge.
+        let n = crate::commands::claude_agents::active_agent_count();
         p.extra
             .insert("active_agent_count".into(), serde_json::json!(n));
     }

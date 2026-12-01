@@ -59,11 +59,35 @@ pub enum LimitState {
     /// (HTTP 401). User must reconnect — usually because the upstream tool
     /// (e.g. Claude Code) rotated its token without updating ours.
     Unauthenticated {
+        /// Plain-language body that tells the user what to do next.
         message: String,
+        /// Short plain-language headline. Providers that leave it empty get a
+        /// generic "needs to reconnect" headline in the UI.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+        /// Machine-readable cause the UI uses to pick buttons, e.g.
+        /// "cli_idle", "signin_expired", "rejected", "offline".
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        reason: Option<String>,
+        /// When the app will check again on its own (RFC 3339), so the UI can
+        /// show a live countdown.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next_check_at: Option<String>,
     },
 }
 
 impl LimitState {
+    /// Plain "credentials no longer valid" state with no headline, reason or
+    /// scheduled re-check (the UI falls back to its generic copy).
+    pub fn unauthenticated(message: impl Into<String>) -> Self {
+        LimitState::Unauthenticated {
+            message: message.into(),
+            title: None,
+            reason: None,
+            next_check_at: None,
+        }
+    }
+
     /// Tray / menu bar should emphasize danger styling.
     pub fn is_danger(&self) -> bool {
         matches!(

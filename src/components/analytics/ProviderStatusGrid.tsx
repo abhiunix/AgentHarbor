@@ -47,7 +47,7 @@ export function ProviderStatusGrid({
                     {p.status.plan_name && p.status.account_email && <span> · </span>}
                     {p.status.account_email && <span>{p.status.account_email}</span>}
                     {!p.status.plan_name && !p.status.account_email && (
-                      <span className="capitalize">{p.status.connection_method.replace("-", " ")}</span>
+                      <span className="capitalize">{p.status.connection_method.replace(/-/g, " ")}</span>
                     )}
                   </div>
                 </div>
