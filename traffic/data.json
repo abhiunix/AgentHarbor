@@ -535,6 +535,10 @@
     "2026-11-28": {
       "count": 0,
       "uniques": 0
+    },
+    "2026-11-29": {
+      "count": 2,
+      "uniques": 2
     }
   },
   "clones": {
@@ -1073,6 +1077,10 @@
     "2026-11-28": {
       "count": 26,
       "uniques": 15
+    },
+    "2026-11-29": {
+      "count": 22,
+      "uniques": 14
     }
   },
   "referrers": {
@@ -2909,6 +2917,23 @@
         "referrer": "t.co",
         "count": 2,
         "uniques": 2
+      },
+      {
+        "referrer": "github.com",
+        "count": 1,
+        "uniques": 1
+      }
+    ],
+    "2026-11-30": [
+      {
+        "referrer": "Google",
+        "count": 5,
+        "uniques": 2
+      },
+      {
+        "referrer": "t.co",
+        "count": 3,
+        "uniques": 3
       },
       {
         "referrer": "github.com",
@@ -8742,6 +8767,53 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-11-30": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 12,
+        "uniques": 7
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases",
+        "count": 4,
+        "uniques": 4
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.10",
+        "count": 3,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/pulse",
+        "count": 3,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/screenshot-token-usage.webp",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/getting-started.md",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/commit/96da70aabc6675f059d25b89db74be55f50f4700",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/tree/v1.2.6",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -9344,17 +9416,22 @@
       "stars": 18,
       "forks": 0,
       "issues": 9
+    },
+    "2026-11-30": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-11-29",
+    "asOf": "2026-11-30",
     "views": {
-      "count": 26,
-      "uniques": 9
+      "count": 27,
+      "uniques": 10
     },
     "clones": {
-      "count": 1001,
-      "uniques": 183
+      "count": 985,
+      "uniques": 179
     }
   }
 }
