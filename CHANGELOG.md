@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.11 (2026-12-01)
 
 - Claude Code: AgentHarbor uses your Claude Code login read-only, or its own sign-in, so checking usage no longer refreshes Claude Code's login or logs you out. Paused usage shows clear next steps and a countdown to the next automatic check.
 - Security: saved provider tokens are encrypted, with the encryption key kept in your OS keychain. The old plain-text token file is migrated and removed, and token copies no longer appear in the Secrets Manager.
