@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.12 (2026-12-02)
+
+- Fix the tray panel opening on the wrong display when using multiple monitors, including mixed Retina and standard display scaling.
+- Keep the panel within the clicked display's usable area. Clicking the tray icon on another display moves the open panel there; clicking it again in the same place closes it.
+
 ## 1.2.11 (2026-12-01)
 
 - Claude Code: AgentHarbor uses your Claude Code login read-only, or its own sign-in, so checking usage no longer refreshes Claude Code's login or logs you out. Paused usage shows clear next steps and a countdown to the next automatic check.
