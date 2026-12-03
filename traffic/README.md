@@ -1,6 +1,6 @@
 # Traffic history
 
-Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-01.
+Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-03.
 
 ## Git clones
 
@@ -19,8 +19,8 @@ Collected daily from the GitHub Traffic API, which only retains 14 days; this fi
 
 | Metric | Total | Unique (sum of daily) |
 | --- | --- | --- |
-| Views | 681 | 296 |
-| Clones | 3729 | 1592 |
+| Views | 686 | 298 |
+| Clones | 3758 | 1606 |
 
 Stars 18 | Forks 0 | Open issues 9
 
@@ -36,11 +36,11 @@ Stars 18 | Forks 0 | Open issues 9
 
 | Path | Views | Unique visitors |
 | --- | --- | --- |
-| / | 13 | 7 |
-| /releases | 3 | 3 |
+| / | 15 | 9 |
+| /releases | 4 | 4 |
 | /pulse | 3 | 1 |
+| /actions | 2 | 2 |
 | /releases/tag/v1.2.10 | 2 | 1 |
-| /actions | 1 | 1 |
 | /blob/main/docs/assets/screenshot-token-usage.webp | 1 | 1 |
 | /blob/main/docs/getting-started.md | 1 | 1 |
 | /commit/96da70aabc6675f059d25b89db74be55f50f4700 | 1 | 1 |
