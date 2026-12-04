@@ -1,6 +1,6 @@
 # Traffic history
 
-Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-03.
+Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-04.
 
 ## Git clones
 
@@ -19,8 +19,8 @@ Collected daily from the GitHub Traffic API, which only retains 14 days; this fi
 
 | Metric | Total | Unique (sum of daily) |
 | --- | --- | --- |
-| Views | 686 | 298 |
-| Clones | 3758 | 1606 |
+| Views | 693 | 304 |
+| Clones | 3772 | 1615 |
 
 Stars 18 | Forks 0 | Open issues 9
 
@@ -28,21 +28,21 @@ Stars 18 | Forks 0 | Open issues 9
 
 | Site | Views | Unique visitors |
 | --- | --- | --- |
-| Google | 5 | 2 |
-| t.co | 3 | 3 |
+| Google | 6 | 3 |
+| t.co | 4 | 4 |
 | github.com | 1 | 1 |
 
 ## Popular content (last 14 days)
 
 | Path | Views | Unique visitors |
 | --- | --- | --- |
-| / | 15 | 9 |
+| / | 18 | 11 |
 | /releases | 4 | 4 |
+| /releases/tag/v1.2.10 | 3 | 2 |
 | /pulse | 3 | 1 |
 | /actions | 2 | 2 |
-| /releases/tag/v1.2.10 | 2 | 1 |
+| /actions/runs/46856819345 | 1 | 1 |
+| /blob/041dd07bf3bad8f1e9613b1a2705efda9c4cf4e6/src/components/registry/CapabilityEditor.tsx | 1 | 1 |
 | /blob/main/docs/assets/screenshot-token-usage.webp | 1 | 1 |
 | /blob/main/docs/getting-started.md | 1 | 1 |
 | /commit/96da70aabc6675f059d25b89db74be55f50f4700 | 1 | 1 |
-| /issues/102 | 1 | 1 |
-| /pulls | 1 | 1 |
