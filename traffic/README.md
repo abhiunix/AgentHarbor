@@ -1,6 +1,6 @@
 # Traffic history
 
-Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-06.
+Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-07.
 
 ## Git clones
 
@@ -19,8 +19,8 @@ Collected daily from the GitHub Traffic API, which only retains 14 days; this fi
 
 | Metric | Total | Unique (sum of daily) |
 | --- | --- | --- |
-| Views | 696 | 306 |
-| Clones | 3835 | 1651 |
+| Views | 703 | 307 |
+| Clones | 3957 | 1665 |
 
 Stars 18 | Forks 0 | Open issues 9
 
@@ -30,19 +30,19 @@ Stars 18 | Forks 0 | Open issues 9
 | --- | --- | --- |
 | Google | 6 | 3 |
 | t.co | 4 | 4 |
-| github.com | 1 | 1 |
+| github.com | 2 | 2 |
 
 ## Popular content (last 14 days)
 
 | Path | Views | Unique visitors |
 | --- | --- | --- |
-| / | 18 | 11 |
-| /releases | 4 | 4 |
+| / | 19 | 11 |
+| /issues | 4 | 2 |
+| /pulls | 4 | 2 |
+| /releases | 3 | 3 |
 | /releases/tag/v1.2.10 | 3 | 2 |
 | /pulse | 3 | 1 |
 | /actions | 2 | 2 |
 | /actions/runs/46856819345 | 1 | 1 |
 | /blob/041dd07bf3bad8f1e9613b1a2705efda9c4cf4e6/src/components/registry/CapabilityEditor.tsx | 1 | 1 |
 | /blob/main/docs/assets/agentharbor-launch-1080p.mp4 | 1 | 1 |
-| /blob/main/docs/assets/screenshot-token-usage.webp | 1 | 1 |
-| /blob/main/docs/getting-started.md | 1 | 1 |
