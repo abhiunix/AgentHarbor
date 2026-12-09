@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.13 (2026-12-09)
+
+- Show model effort level and the working folder in the default Claude Code status line, with home paths shortened to `~` and brighter colors for readability.
+- Automatically upgrade untouched AgentHarbor status line scripts on launch and when saving settings. Custom commands, edited scripts, and symlinks are preserved.
+- Sanitize model and folder text to prevent terminal escape sequences from being interpreted.
+
 ## 1.2.12 (2026-12-02)
 
 - Fix the tray panel opening on the wrong display when using multiple monitors, including mixed Retina and standard display scaling.

@@ -1107,7 +1107,7 @@ export function PermissionsPage() {
                 {statusLineEnabled && (
                   <TextRow
                     label="Command"
-                    info="Shell command that prints the status line; receives session JSON on stdin. With the default command, AgentHarbor creates the script (model | git branch | session cost) if it doesn't exist yet."
+                    info="Shell command that prints the status line; receives session JSON on stdin. With the default command, AgentHarbor creates the script (model (effort) | folder | git branch | cost | context | lines changed | duration) and keeps it up to date with new releases, unless you have edited it."
                     value={statusLineCommand}
                     onChange={setStatusLineCommand}
                     placeholder="e.g. bash ~/.claude/statusline-command.sh"

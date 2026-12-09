@@ -251,6 +251,9 @@ pub fn run() {
             // The tray is always present; the main window detaches from it on close.
             let _ = tray::setup_tray(app.handle(), true);
 
+            // Bring an untouched default Claude Code status line script up to this build.
+            std::thread::spawn(commands::permissions::sync_statusline_on_launch);
+
             let handle = app.handle().clone();
             let main_window = app.get_webview_window("main");
             if let Some(window) = main_window {
