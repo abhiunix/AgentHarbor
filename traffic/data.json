@@ -3223,6 +3223,23 @@
         "count": 2,
         "uniques": 2
       }
+    ],
+    "2026-12-13": [
+      {
+        "referrer": "t.co",
+        "count": 4,
+        "uniques": 4
+      },
+      {
+        "referrer": "Google",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "referrer": "github.com",
+        "count": 2,
+        "uniques": 2
+      }
     ]
   },
   "paths": {
@@ -9669,6 +9686,58 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-12-13": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 14,
+        "uniques": 11
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues",
+        "count": 4,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/pulls",
+        "count": 4,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues/102",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions/runs/46856819345",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/041dd07bf3bad8f1e9613b1a2705efda9c4cf4e6/src/components/registry/CapabilityEditor.tsx",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/agentharbor-launch-1080p.mp4",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.10",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -10331,10 +10400,15 @@
       "stars": 18,
       "forks": 0,
       "issues": 9
+    },
+    "2026-12-13": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-12-12",
+    "asOf": "2026-12-13",
     "views": {
       "count": 34,
       "uniques": 16
