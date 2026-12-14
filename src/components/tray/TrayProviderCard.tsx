@@ -300,7 +300,9 @@ function DisconnectedCard({
       <p className="text-[#9394a1] text-xs mb-2">
         {provider.provider_id === "claude-code" || provider.provider_id === "claude-desktop"
           ? "Sign in to see your Claude usage. Already use Claude Code in the terminal? Send it any message and this connects on its own."
-          : "Not connected"}
+          : provider.provider_id === "cursor"
+            ? (provider.error ?? "Not connected")
+            : "Not connected"}
       </p>
       <button
         onClick={handleConnect}
@@ -308,6 +310,7 @@ function DisconnectedCard({
       >
         Connect
       </button>
+      {provider.provider_id === "cursor" && <CursorAttribution ex={provider.extra ?? {}} />}
     </div>
   );
 }
@@ -528,6 +531,40 @@ function ClaudeCard({ provider }: { provider: TrayProviderSummary }) {
 
 // ── Cursor Card ──────────────────────────────────────────────────────────────
 
+/** All-time AI vs human lines from Cursor's local tracking DB. Needs no login,
+ *  so it also renders on the disconnected Cursor card. */
+function CursorAttribution({ ex }: { ex: Record<string, unknown> }) {
+  const totalCommits = ex.ai_total_commits as number | undefined;
+  const aiLines = ex.ai_total_ai_lines as number | undefined;
+  const humanLines = ex.ai_total_human_lines as number | undefined;
+  if (!totalCommits && !aiLines) return null;
+  const total = (aiLines ?? 0) + (humanLines ?? 0);
+  const aiPct = total > 0 ? ((aiLines ?? 0) / total) * 100 : 0;
+  return (
+    <div className="mt-2 pt-2 border-t border-[#2a2b36]">
+      <div className="text-[10px] text-[#9394a1] uppercase tracking-wider mb-1.5">AI Code Attribution</div>
+      <div className="grid grid-cols-4 gap-1">
+        <div className="bg-[#0e0f13] rounded p-1.5">
+          <div className="text-[8px] text-[#9394a1] uppercase">Commits</div>
+          <div className="text-[11px] text-[#e8e9ed] font-mono">{(totalCommits ?? 0).toLocaleString()}</div>
+        </div>
+        <div className="bg-[#0e0f13] rounded p-1.5">
+          <div className="text-[8px] text-[#9394a1] uppercase">AI %</div>
+          <div className="text-[11px] text-purple-400 font-mono">{aiPct.toFixed(1)}%</div>
+        </div>
+        <div className="bg-[#0e0f13] rounded p-1.5">
+          <div className="text-[8px] text-[#9394a1] uppercase">AI Lines</div>
+          <div className="text-[11px] text-purple-400 font-mono">{formatTokenCount(aiLines ?? 0)}</div>
+        </div>
+        <div className="bg-[#0e0f13] rounded p-1.5">
+          <div className="text-[8px] text-[#9394a1] uppercase">Human</div>
+          <div className="text-[11px] text-[#e8e9ed] font-mono">{formatTokenCount(humanLines ?? 0)}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function CursorCard({ provider }: { provider: TrayProviderSummary }) {
   const cu = provider.credit_usage;
   const ex = provider.extra;
@@ -708,38 +745,7 @@ function CursorCard({ provider }: { provider: TrayProviderSummary }) {
         </div>
       )}
 
-      {/* AI Code Attribution */}
-      {(() => {
-        const totalCommits = ex.ai_total_commits as number | undefined;
-        const aiLines = ex.ai_total_ai_lines as number | undefined;
-        const humanLines = ex.ai_total_human_lines as number | undefined;
-        if (!totalCommits && !aiLines) return null;
-        const total = (aiLines ?? 0) + (humanLines ?? 0);
-        const aiPct = total > 0 ? ((aiLines ?? 0) / total) * 100 : 0;
-        return (
-          <div className="mt-2 pt-2 border-t border-[#2a2b36]">
-            <div className="text-[10px] text-[#9394a1] uppercase tracking-wider mb-1.5">AI Code Attribution</div>
-            <div className="grid grid-cols-4 gap-1">
-              <div className="bg-[#0e0f13] rounded p-1.5">
-                <div className="text-[8px] text-[#9394a1] uppercase">Commits</div>
-                <div className="text-[11px] text-[#e8e9ed] font-mono">{(totalCommits ?? 0).toLocaleString()}</div>
-              </div>
-              <div className="bg-[#0e0f13] rounded p-1.5">
-                <div className="text-[8px] text-[#9394a1] uppercase">AI %</div>
-                <div className="text-[11px] text-purple-400 font-mono">{aiPct.toFixed(1)}%</div>
-              </div>
-              <div className="bg-[#0e0f13] rounded p-1.5">
-                <div className="text-[8px] text-[#9394a1] uppercase">AI Lines</div>
-                <div className="text-[11px] text-purple-400 font-mono">{formatTokenCount(aiLines ?? 0)}</div>
-              </div>
-              <div className="bg-[#0e0f13] rounded p-1.5">
-                <div className="text-[8px] text-[#9394a1] uppercase">Human</div>
-                <div className="text-[11px] text-[#e8e9ed] font-mono">{formatTokenCount(humanLines ?? 0)}</div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
+      <CursorAttribution ex={ex} />
 
       {provider.rate_limits.length > 0 && (
         <div className="mt-2 pt-2 border-t border-[#2a2b36]">

@@ -615,7 +615,7 @@ function NotConnected({ status, onSignIn, onConnected }: { status: ConnectionSta
               {saveError && <p className="text-[11px] text-red-400">{saveError}</p>}
 
               <p className="text-[10px] text-text-muted max-w-xs">
-                The token is stored securely in your OS keychain and only sent to cursor.com.
+                The cookie is saved encrypted on this computer (the key stays in your OS keychain) and is only sent to cursor.com.
               </p>
             </div>
           </>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.14 (2026-12-14)
+
+- Show local Cursor AI code attribution in the tray even when Cursor usage is disconnected.
+- Detect encrypted Cursor logins and explain how to connect with a WorkosCursorSessionToken cookie. Encrypted local tokens are never sent as login credentials.
+- Show clear reconnect instructions for rejected logins, while keeping connections active during network errors, rate limits, and temporary service failures.
+- Clarify that pasted Cursor cookies are stored encrypted on this computer, with the encryption key in the OS keychain.
+
 ## 1.2.13 (2026-12-09)
 
 - Show model effort level and the working folder in the default Claude Code status line, with home paths shortened to `~` and brighter colors for readability.
