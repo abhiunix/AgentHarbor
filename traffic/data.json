@@ -587,6 +587,14 @@
     "2026-12-11": {
       "count": 0,
       "uniques": 0
+    },
+    "2026-12-12": {
+      "count": 0,
+      "uniques": 0
+    },
+    "2026-12-13": {
+      "count": 0,
+      "uniques": 0
     }
   },
   "clones": {
@@ -1177,6 +1185,14 @@
     "2026-12-11": {
       "count": 12,
       "uniques": 10
+    },
+    "2026-12-12": {
+      "count": 45,
+      "uniques": 28
+    },
+    "2026-12-13": {
+      "count": 24,
+      "uniques": 16
     }
   },
   "referrers": {
@@ -3239,6 +3255,23 @@
         "referrer": "github.com",
         "count": 2,
         "uniques": 2
+      }
+    ],
+    "2026-12-14": [
+      {
+        "referrer": "t.co",
+        "count": 3,
+        "uniques": 3
+      },
+      {
+        "referrer": "github.com",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "referrer": "Google",
+        "count": 1,
+        "uniques": 1
       }
     ]
   },
@@ -9738,6 +9771,58 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-12-14": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 12,
+        "uniques": 9
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues",
+        "count": 4,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/pulls",
+        "count": 4,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues/102",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions/runs/46856819345",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/041dd07bf3bad8f1e9613b1a2705efda9c4cf4e6/src/components/registry/CapabilityEditor.tsx",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/agentharbor-launch-1080p.mp4",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.10",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -10405,17 +10490,22 @@
       "stars": 18,
       "forks": 0,
       "issues": 9
+    },
+    "2026-12-14": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-12-13",
+    "asOf": "2026-12-14",
     "views": {
-      "count": 34,
-      "uniques": 16
+      "count": 32,
+      "uniques": 14
     },
     "clones": {
-      "count": 405,
-      "uniques": 158
+      "count": 426,
+      "uniques": 174
     }
   }
 }

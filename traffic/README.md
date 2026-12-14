@@ -1,6 +1,6 @@
 # Traffic history
 
-Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-13.
+Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-14.
 
 ## Git clones
 
@@ -20,7 +20,7 @@ Collected daily from the GitHub Traffic API, which only retains 14 days; this fi
 | Metric | Total | Unique (sum of daily) |
 | --- | --- | --- |
 | Views | 706 | 310 |
-| Clones | 4070 | 1738 |
+| Clones | 4139 | 1782 |
 
 Stars 18 | Forks 0 | Open issues 9
 
@@ -28,15 +28,15 @@ Stars 18 | Forks 0 | Open issues 9
 
 | Site | Views | Unique visitors |
 | --- | --- | --- |
-| t.co | 4 | 4 |
-| Google | 2 | 2 |
+| t.co | 3 | 3 |
 | github.com | 2 | 2 |
+| Google | 1 | 1 |
 
 ## Popular content (last 14 days)
 
 | Path | Views | Unique visitors |
 | --- | --- | --- |
-| / | 14 | 11 |
+| / | 12 | 9 |
 | /issues | 4 | 2 |
 | /pulls | 4 | 2 |
 | /issues/102 | 2 | 2 |
