@@ -603,6 +603,10 @@
     "2026-12-15": {
       "count": 1,
       "uniques": 1
+    },
+    "2026-12-16": {
+      "count": 1,
+      "uniques": 1
     }
   },
   "clones": {
@@ -1209,6 +1213,10 @@
     "2026-12-15": {
       "count": 21,
       "uniques": 15
+    },
+    "2026-12-16": {
+      "count": 44,
+      "uniques": 28
     }
   },
   "referrers": {
@@ -3317,6 +3325,18 @@
         "referrer": "Google",
         "count": 1,
         "uniques": 1
+      },
+      {
+        "referrer": "github.com",
+        "count": 1,
+        "uniques": 1
+      }
+    ],
+    "2026-12-17": [
+      {
+        "referrer": "t.co",
+        "count": 2,
+        "uniques": 2
       },
       {
         "referrer": "github.com",
@@ -9977,6 +9997,43 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-12-17": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 5,
+        "uniques": 4
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.14",
+        "count": 4,
+        "uniques": 4
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues",
+        "count": 4,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/pulls",
+        "count": 3,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/agentharbor-launch-1080p.mp4",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues/102",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -10659,17 +10716,22 @@
       "stars": 18,
       "forks": 0,
       "issues": 9
+    },
+    "2026-12-17": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-12-16",
+    "asOf": "2026-12-17",
     "views": {
-      "count": 25,
-      "uniques": 13
+      "count": 19,
+      "uniques": 8
     },
     "clones": {
-      "count": 423,
-      "uniques": 177
+      "count": 453,
+      "uniques": 194
     }
   }
 }
