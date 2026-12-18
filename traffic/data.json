@@ -607,6 +607,10 @@
     "2026-12-16": {
       "count": 1,
       "uniques": 1
+    },
+    "2026-12-17": {
+      "count": 0,
+      "uniques": 0
     }
   },
   "clones": {
@@ -1217,6 +1221,10 @@
     "2026-12-16": {
       "count": 44,
       "uniques": 28
+    },
+    "2026-12-17": {
+      "count": 23,
+      "uniques": 16
     }
   },
   "referrers": {
@@ -3333,6 +3341,18 @@
       }
     ],
     "2026-12-17": [
+      {
+        "referrer": "t.co",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "referrer": "github.com",
+        "count": 1,
+        "uniques": 1
+      }
+    ],
+    "2026-12-18": [
       {
         "referrer": "t.co",
         "count": 2,
@@ -10034,6 +10054,43 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-12-18": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 5,
+        "uniques": 4
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.14",
+        "count": 4,
+        "uniques": 4
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues",
+        "count": 4,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/pulls",
+        "count": 3,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/agentharbor-launch-1080p.mp4",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues/102",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -10721,17 +10778,22 @@
       "stars": 18,
       "forks": 0,
       "issues": 9
+    },
+    "2026-12-18": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-12-17",
+    "asOf": "2026-12-18",
     "views": {
       "count": 19,
       "uniques": 8
     },
     "clones": {
-      "count": 453,
-      "uniques": 194
+      "count": 460,
+      "uniques": 198
     }
   }
 }
