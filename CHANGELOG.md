@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.15 (2026-12-20)
+
+- Show the Codex Team plan's primary 5-hour usage in the menu bar. Pro and other plans continue to show weekly usage, and model-specific limits no longer override the account quota.
+
 ## 1.2.14 (2026-12-14)
 
 - Show local Cursor AI code attribution in the tray even when Cursor usage is disconnected.

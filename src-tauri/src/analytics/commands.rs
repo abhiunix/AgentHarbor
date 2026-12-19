@@ -615,6 +615,64 @@ fn pick_gemini_display_rate(provider: &TrayProviderSummary) -> Option<RateLimitW
     ORDER.iter().find_map(|t| by_label.get(*t).cloned())
 }
 
+fn is_codex_team_plan(provider: &TrayProviderSummary) -> bool {
+    provider.provider_id == "codex"
+        && provider.plan.as_deref().map(str::trim).is_some_and(|plan| {
+            plan.eq_ignore_ascii_case("team") || plan.eq_ignore_ascii_case("teams")
+        })
+}
+
+fn is_codex_account_window(rate: &RateLimitWindow) -> bool {
+    ["Primary", "Secondary", "Weekly", "Session"]
+        .iter()
+        .any(|prefix| rate.label.starts_with(prefix))
+}
+
+fn is_codex_short_account_window(rate: &RateLimitWindow) -> bool {
+    const MAX_SHORT_WINDOW_SECONDS: i64 = 6 * 60 * 60;
+
+    is_codex_account_window(rate)
+        && (rate
+            .window_seconds
+            .is_some_and(|seconds| seconds > 0 && seconds <= MAX_SHORT_WINDOW_SECONDS)
+            || rate.label.contains("5h")
+            || rate.label.contains("Session"))
+}
+
+fn is_codex_weekly_window(rate: &RateLimitWindow) -> bool {
+    const MIN_WEEKLY_WINDOW_SECONDS: i64 = 5 * 24 * 60 * 60;
+
+    rate.window_seconds
+        .is_some_and(|seconds| seconds >= MIN_WEEKLY_WINDOW_SECONDS)
+        || rate.label.contains("Weekly")
+        || rate.label.contains("7d")
+}
+
+fn pick_codex_display_rate(provider: &TrayProviderSummary) -> Option<RateLimitWindow> {
+    if provider.provider_id != "codex" {
+        return None;
+    }
+
+    let account_short = provider
+        .rate_limits
+        .iter()
+        .find(|rate| is_codex_short_account_window(rate));
+    let account_weekly = provider
+        .rate_limits
+        .iter()
+        .find(|rate| is_codex_account_window(rate) && is_codex_weekly_window(rate));
+    let any_weekly = provider
+        .rate_limits
+        .iter()
+        .find(|rate| is_codex_weekly_window(rate));
+
+    if is_codex_team_plan(provider) {
+        account_short.or(account_weekly).or(any_weekly).cloned()
+    } else {
+        account_weekly.or(any_weekly).cloned()
+    }
+}
+
 fn pick_primary_provider_rate(provider: &TrayProviderSummary) -> Option<RateLimitWindow> {
     // Claude-specific: prefer Session (5h) first, fall back to Weekly only when
     // session used% is 0%.  This shows the session rate in the tray unless the
@@ -645,32 +703,11 @@ fn pick_primary_provider_rate(provider: &TrayProviderSummary) -> Option<RateLimi
         }
     }
 
-    // Codex: always report the **weekly** quota in the menu bar.
-    //
-    // Codex exposes several buckets (a 5h window, a weekly window, and
-    // per-model variants such as "GPT-5.3-Codex-Spark (5h)"). The short ones
-    // routinely sit at 100% and refill within hours, so showing them reads as
-    // "you are out of quota" when the week still has room. The weekly quota is
-    // what actually governs remaining work, so that is what the tray shows.
-    if provider.provider_id == "codex" {
-        let weekly = provider
-            .rate_limits
-            .iter()
-            // Match the account-level weekly window, not a per-model 7d bucket
-            // like "GPT-5.3-Codex-Spark (7d)".
-            .find(|rl| rl.label.starts_with("Weekly"))
-            .or_else(|| {
-                provider
-                    .rate_limits
-                    .iter()
-                    .find(|rl| rl.label.contains("Weekly") || rl.label.contains("7d"))
-            })
-            .cloned();
-        if weekly.is_some() {
-            return weekly;
-        }
-        // No weekly window reported: fall through to the generic handling
-        // below rather than pinning the tray to a short bucket.
+    // Codex Team plans expose an account-level 5h session window, so the menu
+    // bar follows that immediate limit. Pro and other plans follow the weekly
+    // window. Account-level buckets win over per-model buckets in both cases.
+    if let Some(rate) = pick_codex_display_rate(provider) {
+        return Some(rate);
     }
 
     // Non-Claude providers: pick the most constrained primary window
@@ -1427,5 +1464,115 @@ mod tray_provider_filter_tests {
     fn unknown_ids_are_ignored() {
         let configured = ["deepseek".to_string(), "not-a-real-provider".to_string()];
         assert_eq!(select_tray_providers(&configured), ["deepseek"]);
+    }
+}
+
+#[cfg(test)]
+mod codex_tray_display_rate_tests {
+    use super::{pick_primary_provider_rate, TrayProviderSummary};
+    use crate::analytics::types::RateLimitWindow;
+    use std::collections::HashMap;
+
+    fn rate(label: &str, used_percent: f64, window_seconds: i64) -> RateLimitWindow {
+        RateLimitWindow {
+            provider_id: "codex".into(),
+            label: label.into(),
+            used_percent,
+            remaining_percent: 100.0 - used_percent,
+            resets_at: None,
+            resets_in_seconds: None,
+            window_seconds: Some(window_seconds),
+        }
+    }
+
+    fn codex_summary(plan: Option<&str>, rate_limits: Vec<RateLimitWindow>) -> TrayProviderSummary {
+        TrayProviderSummary {
+            provider_id: "codex".into(),
+            provider_name: "Codex (OpenAI)".into(),
+            connected: true,
+            connection_method: "test".into(),
+            email: None,
+            plan: plan.map(str::to_owned),
+            rate_limits,
+            credit_usage: None,
+            error: None,
+            extra: HashMap::new(),
+            fetched_at: String::new(),
+            limit_state: None,
+        }
+    }
+
+    #[test]
+    fn team_plan_uses_account_five_hour_window() {
+        let provider = codex_summary(
+            Some("team"),
+            vec![
+                rate("Primary (5h)", 27.0, 5 * 60 * 60),
+                rate("Weekly (7d)", 45.0, 7 * 24 * 60 * 60),
+            ],
+        );
+
+        let selected = pick_primary_provider_rate(&provider).expect("team rate");
+        assert_eq!(selected.label, "Primary (5h)");
+        assert_eq!(selected.used_percent, 27.0);
+    }
+
+    #[test]
+    fn team_plan_ignores_per_model_short_window() {
+        let provider = codex_summary(
+            Some("Team"),
+            vec![
+                rate("GPT-5.3-Codex-Spark (5h)", 91.0, 5 * 60 * 60),
+                rate("Primary (5h)", 27.0, 5 * 60 * 60),
+                rate("Weekly (7d)", 45.0, 7 * 24 * 60 * 60),
+            ],
+        );
+
+        let selected = pick_primary_provider_rate(&provider).expect("team rate");
+        assert_eq!(selected.label, "Primary (5h)");
+        assert_eq!(selected.used_percent, 27.0);
+    }
+
+    #[test]
+    fn pro_plan_uses_account_weekly_window() {
+        let provider = codex_summary(
+            Some("pro"),
+            vec![
+                rate("Primary (5h)", 27.0, 5 * 60 * 60),
+                rate("Weekly (7d)", 45.0, 7 * 24 * 60 * 60),
+            ],
+        );
+
+        let selected = pick_primary_provider_rate(&provider).expect("pro rate");
+        assert_eq!(selected.label, "Weekly (7d)");
+        assert_eq!(selected.used_percent, 45.0);
+    }
+
+    #[test]
+    fn unknown_plan_uses_account_weekly_before_per_model_weekly() {
+        let provider = codex_summary(
+            None,
+            vec![
+                rate("GPT-5.3-Codex-Spark (7d)", 88.0, 7 * 24 * 60 * 60),
+                rate("Primary (7d)", 45.0, 7 * 24 * 60 * 60),
+                rate("Secondary (5h)", 27.0, 5 * 60 * 60),
+            ],
+        );
+
+        let selected = pick_primary_provider_rate(&provider).expect("weekly rate");
+        assert_eq!(selected.label, "Primary (7d)");
+        assert_eq!(selected.used_percent, 45.0);
+    }
+
+    #[test]
+    fn team_plan_falls_back_to_weekly_when_short_window_is_missing() {
+        let provider = codex_summary(
+            Some("teams"),
+            vec![rate("Weekly (7d)", 45.0, 7 * 24 * 60 * 60)],
+        );
+
+        let selected = pick_primary_provider_rate(&provider).expect("fallback rate");
+        assert_eq!(selected.label, "Weekly (7d)");
+        assert_eq!(selected.used_percent, 45.0);
     }
 }
