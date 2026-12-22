@@ -623,6 +623,10 @@
     "2026-12-20": {
       "count": 2,
       "uniques": 1
+    },
+    "2026-12-21": {
+      "count": 4,
+      "uniques": 1
     }
   },
   "clones": {
@@ -1249,6 +1253,10 @@
     "2026-12-20": {
       "count": 26,
       "uniques": 21
+    },
+    "2026-12-21": {
+      "count": 15,
+      "uniques": 12
     }
   },
   "referrers": {
@@ -3413,6 +3421,18 @@
       }
     ],
     "2026-12-21": [
+      {
+        "referrer": "t.co",
+        "count": 1,
+        "uniques": 1
+      }
+    ],
+    "2026-12-22": [
+      {
+        "referrer": "github.com",
+        "count": 2,
+        "uniques": 1
+      },
       {
         "referrer": "t.co",
         "count": 1,
@@ -10262,6 +10282,48 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-12-22": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 9,
+        "uniques": 6
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.14",
+        "count": 4,
+        "uniques": 4
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 3,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions/runs/50532910183",
+        "count": 3,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues/102",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.15",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/screenshot-tray.webp",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -10969,17 +11031,22 @@
       "stars": 18,
       "forks": 0,
       "issues": 9
+    },
+    "2026-12-22": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-12-21",
+    "asOf": "2026-12-22",
     "views": {
-      "count": 21,
-      "uniques": 9
+      "count": 25,
+      "uniques": 10
     },
     "clones": {
-      "count": 406,
-      "uniques": 210
+      "count": 403,
+      "uniques": 209
     }
   }
 }
