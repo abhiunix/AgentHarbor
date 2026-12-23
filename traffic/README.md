@@ -1,6 +1,6 @@
 # Traffic history
 
-Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-22.
+Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-23.
 
 ## Git clones
 
@@ -19,8 +19,8 @@ Collected daily from the GitHub Traffic API, which only retains 14 days; this fi
 
 | Metric | Total | Unique (sum of daily) |
 | --- | --- | --- |
-| Views | 728 | 319 |
-| Clones | 4378 | 1926 |
+| Views | 732 | 323 |
+| Clones | 4398 | 1941 |
 
 Stars 18 | Forks 0 | Open issues 9
 
@@ -29,17 +29,18 @@ Stars 18 | Forks 0 | Open issues 9
 | Site | Views | Unique visitors |
 | --- | --- | --- |
 | github.com | 2 | 1 |
-| t.co | 1 | 1 |
 
 ## Popular content (last 14 days)
 
 | Path | Views | Unique visitors |
 | --- | --- | --- |
-| / | 9 | 6 |
-| /releases/tag/v1.2.14 | 4 | 4 |
+| / | 8 | 5 |
+| /releases/tag/v1.2.14 | 5 | 5 |
+| /releases/tag/v1.2.15 | 3 | 3 |
 | /actions | 3 | 2 |
 | /actions/runs/50532910183 | 3 | 1 |
 | /issues/102 | 2 | 2 |
-| /releases/tag/v1.2.15 | 2 | 2 |
 | /blob/main/docs/assets/screenshot-tray.webp | 1 | 1 |
 | /issues | 1 | 1 |
+| /releases/tag/v1.2.12 | 1 | 1 |
+| /releases/tag/v1.2.13 | 1 | 1 |
