@@ -3453,6 +3453,13 @@
         "count": 2,
         "uniques": 1
       }
+    ],
+    "2026-12-24": [
+      {
+        "referrer": "github.com",
+        "count": 2,
+        "uniques": 1
+      }
     ]
   },
   "paths": {
@@ -10391,6 +10398,58 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-12-24": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 8,
+        "uniques": 5
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.14",
+        "count": 5,
+        "uniques": 5
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.15",
+        "count": 3,
+        "uniques": 3
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 3,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions/runs/50532910183",
+        "count": 3,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues/102",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/screenshot-tray.webp",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.12",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.13",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -11108,10 +11167,15 @@
       "stars": 18,
       "forks": 0,
       "issues": 9
+    },
+    "2026-12-24": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-12-23",
+    "asOf": "2026-12-24",
     "views": {
       "count": 28,
       "uniques": 13
