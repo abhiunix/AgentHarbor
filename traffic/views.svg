@@ -30,27 +30,27 @@
   <line x1="551.4" y1="104" x2="551.4" y2="372" stroke="#d8dee4" stroke-width="0.5"/>
   <line x1="592.0" y1="104" x2="592.0" y2="372" stroke="#d8dee4" stroke-width="0.5"/>
   
-  <text x="64.0" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/11</text>
-  <text x="145.2" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/13</text>
-  <text x="226.5" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/15</text>
-  <text x="307.7" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/17</text>
-  <text x="388.9" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/19</text>
-  <text x="470.2" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/21</text>
-  <text x="551.4" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/23</text>
-  <path d="M 64.0 372.0 L 104.6 372.0 L 145.2 372.0 L 185.8 264.8 L 226.5 345.2 L 267.1 345.2 L 307.7 372.0 L 348.3 345.2 L 388.9 130.8 L 429.5 318.4 L 470.2 264.8 L 510.8 264.8 L 551.4 345.2 L 592.0 372.0" fill="none" stroke="#2da44e" stroke-width="2" stroke-linejoin="round"/>
+  <text x="64.0" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/12</text>
+  <text x="145.2" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/14</text>
+  <text x="226.5" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/16</text>
+  <text x="307.7" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/18</text>
+  <text x="388.9" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/20</text>
+  <text x="470.2" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/22</text>
+  <text x="551.4" y="396" text-anchor="middle" fill="#656d76" font-size="12">12/24</text>
+  <path d="M 64.0 372.0 L 104.6 372.0 L 145.2 264.8 L 185.8 345.2 L 226.5 345.2 L 267.1 372.0 L 307.7 345.2 L 348.3 130.8 L 388.9 318.4 L 429.5 264.8 L 470.2 264.8 L 510.8 345.2 L 551.4 372.0 L 592.0 372.0" fill="none" stroke="#2da44e" stroke-width="2" stroke-linejoin="round"/>
   <text x="64.0" y="364.0" text-anchor="start" fill="#1f2328" font-size="11" font-weight="600">0</text>
   <text x="104.6" y="364.0" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">0</text>
-  <text x="145.2" y="364.0" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">0</text>
-  <text x="185.8" y="256.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">4</text>
+  <text x="145.2" y="256.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">4</text>
+  <text x="185.8" y="337.2" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">1</text>
   <text x="226.5" y="337.2" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">1</text>
-  <text x="267.1" y="337.2" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">1</text>
-  <text x="307.7" y="364.0" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">0</text>
-  <text x="348.3" y="337.2" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">1</text>
-  <text x="388.9" y="122.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">9</text>
-  <text x="429.5" y="310.4" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">2</text>
+  <text x="267.1" y="364.0" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">0</text>
+  <text x="307.7" y="337.2" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">1</text>
+  <text x="348.3" y="122.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">9</text>
+  <text x="388.9" y="310.4" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">2</text>
+  <text x="429.5" y="256.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">4</text>
   <text x="470.2" y="256.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">4</text>
-  <text x="510.8" y="256.8" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">4</text>
-  <text x="551.4" y="337.2" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">1</text>
+  <text x="510.8" y="337.2" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">1</text>
+  <text x="551.4" y="364.0" text-anchor="middle" fill="#1f2328" font-size="11" font-weight="600">0</text>
   <text x="592.0" y="364.0" text-anchor="end" fill="#1f2328" font-size="11" font-weight="600">0</text>
   </g>
 </svg>
