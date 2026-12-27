@@ -56,6 +56,12 @@ const ALL_PROVIDER_TABS: ProviderTabConfig[] = [
     route: "/adapters/codex/analytics",
   },
   {
+    id: "zcode",
+    name: "Zcode",
+    accent: "#7c6cff",
+    route: "/adapters/zcode/analytics",
+  },
+  {
     id: "gemini",
     name: "Gemini",
     accent: "#4285f4",

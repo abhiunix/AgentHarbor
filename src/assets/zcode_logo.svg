@@ -1,0 +1,4 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Zcode">
+  <rect width="64" height="64" rx="15" fill="#0b0b0f"/>
+  <path d="M17 17h31v8L29 43h19v8H16v-8l19-18H17z" fill="#ffffff"/>
+</svg>

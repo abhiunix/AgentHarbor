@@ -373,5 +373,14 @@ pub fn all_provider_info() -> Vec<ProviderInfo> {
             has_local_data: true,
             has_api: false,
         },
+        ProviderInfo {
+            id: "zcode".into(),
+            name: "Zcode".into(),
+            auth_type: "local-file".into(),
+            description: "Sessions, prompts, transcripts, tokens, tools, projects, and live agents"
+                .into(),
+            has_local_data: true,
+            has_api: true,
+        },
     ]
 }

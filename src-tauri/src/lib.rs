@@ -202,6 +202,13 @@ use commands::windsurf_rules::{
     delete_windsurf_rule, list_windsurf_rules, read_windsurf_legacy_rules,
     read_windsurf_rules_file, write_windsurf_legacy_rules, write_windsurf_rules_file,
 };
+use commands::zcode::{
+    get_zcode_agents, get_zcode_control_snapshot, get_zcode_hooks, get_zcode_overview,
+    get_zcode_plans_and_todos, get_zcode_projects, get_zcode_prompt_history, list_zcode_skills,
+    list_zcode_transcript_sessions, read_zcode_config_snapshot, read_zcode_instructions,
+    read_zcode_skill_file, read_zcode_transcript, stop_all_zcode_agents, stop_zcode_agents,
+    write_zcode_config_snapshot, write_zcode_instructions,
+};
 
 #[tauri::command]
 fn greet(name: &str) -> String {
@@ -489,6 +496,24 @@ pub fn run() {
             get_codex_plans_and_todos,
             get_codex_memory_status,
             read_codex_memory_document,
+            // Zcode
+            get_zcode_overview,
+            get_zcode_projects,
+            get_zcode_prompt_history,
+            list_zcode_transcript_sessions,
+            read_zcode_transcript,
+            get_zcode_plans_and_todos,
+            read_zcode_instructions,
+            write_zcode_instructions,
+            read_zcode_config_snapshot,
+            write_zcode_config_snapshot,
+            get_zcode_hooks,
+            list_zcode_skills,
+            read_zcode_skill_file,
+            get_zcode_control_snapshot,
+            get_zcode_agents,
+            stop_zcode_agents,
+            stop_all_zcode_agents,
             // Debate
             start_debate,
             cancel_debate,

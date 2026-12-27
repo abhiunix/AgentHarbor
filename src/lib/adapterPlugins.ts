@@ -17,6 +17,7 @@ import copilotIcon from "../assets/codex-icon.svg";
 import codexIcon from "../assets/codex-icon.svg";
 import deepseekIcon from "../assets/deepseek_logo.png";
 import kimiIcon from "../assets/kimi_logo.png";
+import zcodeIcon from "../assets/zcode_logo.svg";
 
 export interface AdapterFeature {
   /** Unique feature id within this adapter */
@@ -177,6 +178,26 @@ export const adapterPlugins: AdapterPlugin[] = [
     ],
   },
   {
+    id: "zcode",
+    name: "Zcode",
+    icon: "Z",
+    iconImg: zcodeIcon,
+    color: "#7c6cff",
+    defaultExpanded: false,
+    features: [
+      { id: "analytics", label: "Analytics", icon: "📊", route: "/adapters/zcode/analytics" },
+      { id: "projects", label: "Projects", icon: "📁", route: "/adapters/zcode/projects" },
+      { id: "instructions", label: "Instructions", icon: "📝", route: "/adapters/zcode/instructions" },
+      { id: "control", label: "Permissions & Control", icon: "🔒", route: "/adapters/zcode/control" },
+      { id: "hooks", label: "Hooks", icon: "⚡", route: "/adapters/zcode/hooks" },
+      { id: "prompts", label: "Prompt History", icon: "💬", route: "/adapters/zcode/prompts" },
+      { id: "transcripts", label: "Transcripts", icon: "📜", route: "/adapters/zcode/transcripts" },
+      { id: "plans", label: "Plans & Todos", icon: "📋", route: "/adapters/zcode/plans" },
+      { id: "global-config", label: "Global Config", icon: "⊕", route: "/adapters/zcode/global-config" },
+      { id: "skills", label: "Skills", icon: "✦", route: "/adapters/zcode/skills" },
+    ],
+  },
+  {
     id: "deepseek",
     name: "DeepSeek",
     icon: "\uD83D\uDC0B",
@@ -266,8 +287,8 @@ function getDefaultEnabledAdapterIds(): string[] {
 // Adapters added after the enabled-list feature shipped. A user's stored list
 // predates them, so a one-time migration adds each default-on newcomer once
 // (without touching adapters the user explicitly disabled).
-const NEW_DEFAULT_ADAPTERS_MIGRATION_KEY = "agentharbor-adapters-migrated-v3";
-const NEW_DEFAULT_ADAPTERS = ["deepseek", "kimi", "opencode"];
+const NEW_DEFAULT_ADAPTERS_MIGRATION_KEY = "agentharbor-adapters-migrated-v4";
+const NEW_DEFAULT_ADAPTERS = ["deepseek", "kimi", "opencode", "zcode"];
 
 /** Get the set of enabled adapter IDs from localStorage. Falls back to plugin defaults. */
 export function getEnabledAdapterIds(): string[] {

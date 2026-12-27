@@ -5,8 +5,10 @@ import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { LimitStateBanner, type LimitState } from "../analytics/LimitStateBanner";
+import { ActiveAgentsToggle } from "./ActiveAgentsToggle";
 import { CodexActivityBadge } from "./CodexActivityBadge";
 import { ActiveAgentsPanel } from "../analytics/ActiveAgentsPanel";
+import { ZcodeActiveAgentsPanel } from "../analytics/ZcodeActiveAgentsPanel";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -51,6 +53,7 @@ const PROVIDER_ROUTES: Record<string, string> = {
   "claude-code": "/adapters/claude-code/analytics-v2",
   cursor: "/adapters/cursor/analytics-v2",
   codex: "/adapters/codex/analytics",
+  zcode: "/adapters/zcode/analytics",
   gemini: "/adapters/gemini/analytics",
   kimi: "/adapters/kimi/analytics-v2",
   deepseek: "/adapters/deepseek/analytics-v2",
@@ -215,6 +218,194 @@ function TodayStats({ extra, providerId }: { extra: Record<string, unknown>; pro
       <div className="flex items-center justify-between text-[11px]">
         <span className="text-[#9394a1]">Today</span>
         <span className="text-[#e8e9ed]">{parts.join(" · ")}</span>
+      </div>
+    </div>
+  );
+}
+
+function ZcodeCard({ provider }: { provider: TrayProviderSummary }) {
+  const sessions = (provider.extra.total_sessions as number | undefined) ?? 0;
+  const messages = (provider.extra.total_messages as number | undefined) ?? 0;
+  const turns = (provider.extra.total_turns as number | undefined) ?? 0;
+  const tokens = (provider.extra.total_tokens as number | undefined) ?? 0;
+  const tools = (provider.extra.total_tool_calls as number | undefined) ?? 0;
+  const projects = (provider.extra.total_projects as number | undefined) ?? 0;
+  const todaySessions = (provider.extra.today_sessions as number | undefined) ?? 0;
+  const todayTurns = (provider.extra.today_turns as number | undefined) ?? 0;
+  const todayTokens = (provider.extra.today_tokens as number | undefined) ?? 0;
+  const todayTools = (provider.extra.today_tool_calls as number | undefined) ?? 0;
+  const quotaSource = provider.extra.quota_source as string | undefined;
+  const quotaLiveError = provider.extra.quota_live_error as string | undefined;
+  const quotaCacheStatus = provider.extra.quota_cache_status as string | undefined;
+  const quotaCachedAt = provider.extra.quota_cached_at as string | undefined;
+  const lastReportedPlanName = provider.extra.last_reported_plan_name as string | undefined;
+  const lastReportedRateLimits = (provider.extra.last_reported_rate_limits as
+    | RateLimitWindow[]
+    | undefined) ?? [];
+  const models = (provider.extra.models as Array<{
+    model_id: string;
+    provider_id: string;
+    requests: number;
+    tokens: number;
+  }> | undefined) ?? [];
+  const toolUsage = (provider.extra.tools as Array<{
+    tool_name: string;
+    calls: number;
+    errors: number;
+  }> | undefined) ?? [];
+  const quotaDetails = (provider.extra.quota_details as Array<{
+    label: string;
+    total: number | null;
+    remaining: number | null;
+    used_percent: number | null;
+  }> | undefined) ?? [];
+  const lastReportedQuotaDetails = (provider.extra.last_reported_quota_details as Array<{
+    label: string;
+    total: number | null;
+    remaining: number | null;
+    used_percent: number | null;
+  }> | undefined) ?? [];
+  const showingLastReportedLimits =
+    provider.rate_limits.length === 0 && lastReportedRateLimits.length > 0;
+  const showingLocalCacheFallback =
+    provider.rate_limits.length > 0 && quotaSource === "local_cache_fallback";
+  const showingLiveLimits =
+    provider.rate_limits.length > 0 && quotaSource === "live_api";
+  const displayedRateLimits = showingLastReportedLimits
+    ? lastReportedRateLimits
+    : provider.rate_limits;
+  const displayedQuotaDetails = showingLastReportedLimits
+    ? lastReportedQuotaDetails
+    : quotaDetails;
+  const topModel = models[0];
+  const topTool = toolUsage[0];
+  const todayParts = [
+    `${todaySessions.toLocaleString()} sessions`,
+    `${todayTurns.toLocaleString()} turns`,
+    `${formatTokenCount(todayTokens)} tokens`,
+    `${todayTools.toLocaleString()} tools`,
+  ];
+  const allTimeParts = [
+    `${sessions.toLocaleString()} sessions`,
+    `${messages.toLocaleString()} messages`,
+    `${formatTokenCount(tokens)} tokens`,
+    `${projects.toLocaleString()} projects`,
+  ];
+
+  return (
+    <div className="space-y-2.5">
+      {displayedRateLimits.length > 0 ? (
+        <>
+          {showingLocalCacheFallback && (
+            <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200/80">
+              Live Zcode limits are temporarily unavailable. This is Zcode&apos;s latest local cache
+              {quotaCachedAt ? ` from ${formatTimeAgo(quotaCachedAt)}` : ""}.
+            </div>
+          )}
+          {showingLastReportedLimits && (
+            <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200/80">
+              {quotaCachedAt
+                ? `Last reported ${formatTimeAgo(quotaCachedAt)}. `
+                : "An older quota snapshot is shown. "}
+              Usage may have increased since then. Open Zcode Settings &gt; Usage and press refresh for current limits.
+            </div>
+          )}
+          <section aria-label={showingLastReportedLimits ? "Zcode last reported plan limits" : "Zcode plan limits"}>
+            <div className="mb-1.5 flex items-center justify-between gap-2">
+              <span className="text-[10px] uppercase tracking-wider text-[#9394a1]">
+                {showingLastReportedLimits
+                  ? "Last reported limits"
+                  : showingLiveLimits
+                    ? "Live plan limits"
+                    : "Plan limits"}
+              </span>
+              <span className="min-w-0 truncate text-right text-[9px] text-[#6f7080]">
+                {showingLastReportedLimits && lastReportedPlanName
+                  ? `${lastReportedPlanName} · `
+                  : ""}
+                {quotaCachedAt ? `Updated ${formatTimeAgo(quotaCachedAt)}` : ""}
+              </span>
+            </div>
+            <div className="space-y-2">
+              {displayedRateLimits.map((limit) => {
+                const detail = displayedQuotaDetails.find((item) => item.label === limit.label);
+                return (
+                  <div key={limit.label}>
+                    <RateLimitBar rl={limit} />
+                    {detail?.total != null && detail.remaining != null && (
+                      <div className="-mt-1 text-right font-mono text-[9px] text-[#777884]">
+                        {detail.remaining.toLocaleString()} of {detail.total.toLocaleString()} remaining
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        </>
+      ) : (
+        <div className="rounded-lg border border-amber-400/20 bg-amber-400/5 px-2.5 py-2 text-[10px] leading-relaxed text-amber-200/80">
+          {quotaLiveError
+            ? `Live Zcode limits are unavailable: ${quotaLiveError}`
+            : quotaCacheStatus === "stale" || quotaCacheStatus === "expired"
+              ? "The last Zcode limit window has expired. Open Zcode once, then refresh AgentHarbor."
+              : "No verified Zcode plan limits are available. Sign in to Zcode, then refresh AgentHarbor."}
+        </div>
+      )}
+
+      <section className="overflow-hidden rounded-lg border border-[#2a2b36] bg-[#0e0f13]" aria-label="Zcode local usage">
+        <div className="flex items-start justify-between gap-3 px-2.5 py-2">
+          <div>
+            <div className="text-[9px] uppercase tracking-wider text-[#9394a1]">Today</div>
+            <div className="mt-0.5 text-[10px] text-[#c9cad2]">{todayParts.join(" · ")}</div>
+          </div>
+          <span className="shrink-0 font-mono text-xs font-semibold text-[#b9afff]">
+            {formatTokenCount(todayTokens)}
+          </span>
+        </div>
+        <div className="border-t border-[#24252e] px-2.5 py-2">
+          <div className="flex items-center justify-between gap-3">
+            <span className="text-[9px] uppercase tracking-wider text-[#9394a1]">All time</span>
+            <span className="font-mono text-[10px] text-[#e8e9ed]">{turns.toLocaleString()} turns · {tools.toLocaleString()} tools</span>
+          </div>
+          <div className="mt-0.5 text-[10px] text-[#8d8e9a]">{allTimeParts.join(" · ")}</div>
+        </div>
+      </section>
+
+      {(topModel || topTool) && (
+        <section className="space-y-1 border-t border-[#2a2b36] pt-2" aria-label="Zcode usage leaders">
+          {topModel && (
+            <div className="flex items-center justify-between gap-3 text-[10px]">
+              <span className="text-[#9394a1]">Top model</span>
+              <span className="min-w-0 truncate text-right text-[#d8d2ff]">
+                {topModel.model_id} · {formatTokenCount(topModel.tokens)} tokens
+              </span>
+            </div>
+          )}
+          {topTool && (
+            <div className="flex items-center justify-between gap-3 text-[10px]">
+              <span className="text-[#9394a1]">Top tool</span>
+              <span className="min-w-0 truncate text-right text-[#d8d2ff]">
+                {topTool.tool_name} · {topTool.calls.toLocaleString()} calls
+              </span>
+            </div>
+          )}
+        </section>
+      )}
+
+      <div className="flex items-start gap-1.5 border-t border-[#2a2b36] pt-2 text-[9px] leading-relaxed text-[#6f7080]">
+        <span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#8b7cff]" />
+        <p>
+          {showingLiveLimits
+            ? "Verified live Zcode API limits plus local session data. Dollar cost is not inferred."
+            : showingLocalCacheFallback
+              ? "Verified local session data plus Zcode's latest local limit cache."
+              : provider.rate_limits.length > 0
+                ? "Verified Zcode plan limits plus local session data. Dollar cost is not inferred."
+            : showingLastReportedLimits
+              ? "Verified local session data plus an older Zcode plan snapshot. Last reported limits do not trigger alerts."
+              : "Verified local session data. Dollar cost and unavailable plan limits are not inferred."}
+        </p>
       </div>
     </div>
   );
@@ -1153,6 +1344,8 @@ export function TrayProviderCard({
   const activeAgentCount = (provider.extra?.active_agent_count as number) ?? 0;
   const showAgentsBadge =
     provider.provider_id === "claude-code" && (activeAgentCount > 0 || agentsOpen);
+  const showZcodeAgentsBadge =
+    provider.provider_id === "zcode" && (activeAgentCount > 0 || agentsOpen);
 
   const renderContent = () => {
     switch (provider.provider_id) {
@@ -1162,6 +1355,8 @@ export function TrayProviderCard({
         return <CursorCard provider={provider} />;
       case "codex":
         return <CodexCard provider={provider} />;
+      case "zcode":
+        return <ZcodeCard provider={provider} />;
       case "gemini":
         return <GeminiCard provider={provider} />;
       case "kimi":
@@ -1211,30 +1406,20 @@ export function TrayProviderCard({
               </span>
             )}
             {showAgentsBadge && (
-              <button
-                type="button"
-                onClick={() => setAgentsOpen((open) => !open)}
-                aria-expanded={agentsOpen}
-                title={agentsOpen ? "Hide running agents" : "Show running agents"}
-                className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded whitespace-nowrap bg-emerald-500/20 text-emerald-400 hover:bg-emerald-500/30 transition-colors"
-              >
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {activeAgentCount} active agent{activeAgentCount !== 1 ? "s" : ""}
-                <svg
-                  width="9"
-                  height="9"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="3"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                  className={`transition-transform ${agentsOpen ? "rotate-180" : ""}`}
-                >
-                  <path d="M6 9l6 6 6-6" />
-                </svg>
-              </button>
+              <ActiveAgentsToggle
+                count={activeAgentCount}
+                expanded={agentsOpen}
+                onToggle={() => setAgentsOpen((open) => !open)}
+                providerName="Claude Code"
+              />
+            )}
+            {showZcodeAgentsBadge && (
+              <ActiveAgentsToggle
+                count={activeAgentCount}
+                expanded={agentsOpen}
+                onToggle={() => setAgentsOpen((open) => !open)}
+                providerName="Zcode"
+              />
             )}
           </div>
           {provider.email && (
@@ -1257,6 +1442,17 @@ export function TrayProviderCard({
           <ActiveAgentsPanel
             variant="tray"
             // Refresh the tray so the badge count follows a stop right away.
+            onChanged={() => {
+              invoke("refresh_tray_data").catch(() => {});
+            }}
+          />
+        </div>
+      )}
+
+      {agentsOpen && provider.provider_id === "zcode" && (
+        <div className="mb-2.5">
+          <ZcodeActiveAgentsPanel
+            variant="tray"
             onChanged={() => {
               invoke("refresh_tray_data").catch(() => {});
             }}

@@ -134,6 +134,38 @@ const CodexMemoryPage = lazy(() =>
   import("./CodexMemoryPage").then((m) => ({ default: m.CodexMemoryPage }))
 );
 
+// Zcode-specific
+const ZcodeAnalyticsPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodeAnalyticsPage }))
+);
+const ZcodeProjectsPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodeProjectsPage }))
+);
+const ZcodeInstructionsPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodeInstructionsPage }))
+);
+const ZcodeControlPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodeControlPage }))
+);
+const ZcodeHooksPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodeHooksPage }))
+);
+const ZcodePromptHistoryPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodePromptHistoryPage }))
+);
+const ZcodeTranscriptsPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodeTranscriptsPage }))
+);
+const ZcodePlansPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodePlansPage }))
+);
+const ZcodeGlobalConfigPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodeGlobalConfigPage }))
+);
+const ZcodeSkillsPage = lazy(() =>
+  import("./ZcodePages").then((m) => ({ default: m.ZcodeSkillsPage }))
+);
+
 // DeepSeek-specific
 const DeepSeekAnalyticsV2Page = lazy(() =>
   import("./DeepSeekAnalyticsV2Page").then((m) => ({ default: m.DeepSeekAnalyticsV2Page }))
@@ -218,6 +250,18 @@ const ADAPTER_FEATURE_COMPONENTS: Record<string, Record<string, LazyPage>> = {
     transcripts: CodexTranscriptsPage as LazyPage,
     plans: CodexPlansPage as LazyPage,
     memory: CodexMemoryPage as LazyPage,
+  },
+  zcode: {
+    analytics: ZcodeAnalyticsPage as LazyPage,
+    projects: ZcodeProjectsPage as LazyPage,
+    instructions: ZcodeInstructionsPage as LazyPage,
+    control: ZcodeControlPage as LazyPage,
+    hooks: ZcodeHooksPage as LazyPage,
+    prompts: ZcodePromptHistoryPage as LazyPage,
+    transcripts: ZcodeTranscriptsPage as LazyPage,
+    plans: ZcodePlansPage as LazyPage,
+    "global-config": ZcodeGlobalConfigPage as LazyPage,
+    skills: ZcodeSkillsPage as LazyPage,
   },
   deepseek: {
     "analytics-v2": DeepSeekAnalyticsV2Page as LazyPage,

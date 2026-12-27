@@ -44,3 +44,4 @@ pub mod test_bridge;
 pub mod transcripts;
 pub mod usage;
 pub mod windsurf_rules;
+pub mod zcode;

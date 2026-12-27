@@ -8,6 +8,7 @@ pub mod antigravity;
 pub mod vscode;
 pub mod codex;
 pub mod opencode;
+pub mod zcode;
 
 pub use traits::{
     AdapterCapabilities, AgentAdapter, AgentConfig, ChangeType, ConfigDiffEntry,
@@ -22,6 +23,7 @@ pub use antigravity::AntigravityAdapter;
 pub use vscode::VsCodeAdapter;
 pub use codex::CodexAdapter;
 pub use opencode::OpencodeAdapter;
+pub use zcode::ZcodeAdapter;
 
 use std::sync::Arc;
 
@@ -42,6 +44,7 @@ impl AdapterRegistry {
                 Arc::new(VsCodeAdapter::new()),
                 Arc::new(CodexAdapter::new()),
                 Arc::new(OpencodeAdapter::new()),
+                Arc::new(ZcodeAdapter::new()),
             ],
         }
     }

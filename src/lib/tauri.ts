@@ -279,6 +279,7 @@ export const ALL_TRAY_PROVIDER_IDS = [
   "claude-code",
   "cursor",
   "codex",
+  "zcode",
   "gemini",
   "kimi",
   "deepseek",

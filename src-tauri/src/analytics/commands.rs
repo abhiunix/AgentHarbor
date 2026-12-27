@@ -15,7 +15,7 @@ use crate::analytics::types::*;
 use crate::analytics::{
     amp, augment, claude, claude_desktop, codex, copilot, cursor, deepseek, deepseek_v2, droid,
     gemini, jetbrains, kimi, kimi_v2, kiro, moonshot, opencode, openrouter, token_store, vertex_ai,
-    zai,
+    zai, zcode,
 };
 use crate::commands::config::{load_settings, ALL_TRAY_PROVIDER_IDS};
 use crate::utils::paths::app_data_dir;
@@ -46,6 +46,7 @@ const CODEX_TRAY_ICON_PNG: &[u8] = include_bytes!("../../icons/providers/codex.p
 const GEMINI_TRAY_ICON_PNG: &[u8] = include_bytes!("../../icons/providers/gemini.png");
 const KIMI_TRAY_ICON_PNG: &[u8] = include_bytes!("../../icons/providers/kimi.png");
 const DEEPSEEK_TRAY_ICON_PNG: &[u8] = include_bytes!("../../icons/providers/deepseek.png");
+const ZCODE_TRAY_ICON_PNG: &[u8] = include_bytes!("../../icons/providers/zcode.png");
 const CLAUDE_CODE_TRAY_ICON_ACTIVE_PNG: &[u8] =
     include_bytes!("../../icons/providers/claude-code-active.png");
 const CURSOR_TRAY_ICON_ACTIVE_PNG: &[u8] =
@@ -56,6 +57,7 @@ const GEMINI_TRAY_ICON_ACTIVE_PNG: &[u8] =
 const KIMI_TRAY_ICON_ACTIVE_PNG: &[u8] = include_bytes!("../../icons/providers/kimi-active.png");
 const DEEPSEEK_TRAY_ICON_ACTIVE_PNG: &[u8] =
     include_bytes!("../../icons/providers/deepseek-active.png");
+const ZCODE_TRAY_ICON_ACTIVE_PNG: &[u8] = include_bytes!("../../icons/providers/zcode-active.png");
 
 // ── Limit-state notification helpers ────────────────────────────────────────
 
@@ -425,6 +427,7 @@ fn get_all_provider_status_sync() -> Vec<ProviderStatus> {
         jetbrains::check_connection(),
         vertex_ai::check_connection(),
         opencode::check_connection(),
+        zcode::check_connection(),
     ]
 }
 
@@ -457,6 +460,7 @@ fn get_provider_analytics_sync(provider_id: String) -> Result<ProviderAnalytics,
         "jetbrains" => Ok(jetbrains::fetch_jetbrains_analytics()),
         "vertex-ai" => Ok(vertex_ai::fetch_vertex_ai_analytics()),
         "opencode" => Ok(opencode::fetch_opencode_analytics()),
+        "zcode" => Ok(zcode::fetch_zcode_analytics()),
         _ => Err(format!("Unknown provider: {}", provider_id)),
     }
 }
@@ -894,6 +898,7 @@ fn icon_bytes_for_provider(provider_id: &str, danger: bool) -> &'static [u8] {
             "gemini" => GEMINI_TRAY_ICON_ACTIVE_PNG,
             "kimi" => KIMI_TRAY_ICON_ACTIVE_PNG,
             "deepseek" => DEEPSEEK_TRAY_ICON_ACTIVE_PNG,
+            "zcode" => ZCODE_TRAY_ICON_ACTIVE_PNG,
             _ => &[],
         };
     }
@@ -904,6 +909,7 @@ fn icon_bytes_for_provider(provider_id: &str, danger: bool) -> &'static [u8] {
         "gemini" => GEMINI_TRAY_ICON_PNG,
         "kimi" => KIMI_TRAY_ICON_PNG,
         "deepseek" => DEEPSEEK_TRAY_ICON_PNG,
+        "zcode" => ZCODE_TRAY_ICON_PNG,
         _ => &[],
     }
 }
@@ -1021,6 +1027,7 @@ fn tray_provider_display_name(id: &str) -> &'static str {
         "kimi" => "Kimi",
         "deepseek" => "DeepSeek",
         "opencode" => "OpenCode",
+        "zcode" => "Zcode",
         _ => "Unknown",
     }
 }
@@ -1125,6 +1132,9 @@ fn build_tray_summary() -> TraySummary {
     let opencode_h = enabled
         .contains(&"opencode")
         .then(|| thread::spawn(opencode::fetch_opencode_analytics));
+    let zcode_h = enabled
+        .contains(&"zcode")
+        .then(|| thread::spawn(zcode::fetch_zcode_analytics));
 
     let disconnected = |id: &str| ProviderAnalytics {
         provider_id: id.to_string(),
@@ -1168,6 +1178,9 @@ fn build_tray_summary() -> TraySummary {
     }
     if let Some(h) = opencode_h {
         analytics_list.push(h.join().unwrap_or_else(|_| disconnected("opencode")));
+    }
+    if let Some(h) = zcode_h {
+        analytics_list.push(h.join().unwrap_or_else(|_| disconnected("zcode")));
     }
 
     let mut providers: Vec<TrayProviderSummary> = analytics_list
@@ -1423,11 +1436,12 @@ mod tray_provider_filter_tests {
     use super::select_tray_providers;
 
     #[test]
-    fn all_seven_when_all_configured() {
+    fn all_eight_when_all_configured() {
         let configured = [
             "claude-code".to_string(),
             "cursor".to_string(),
             "codex".to_string(),
+            "zcode".to_string(),
             "gemini".to_string(),
             "kimi".to_string(),
             "deepseek".to_string(),
@@ -1439,6 +1453,7 @@ mod tray_provider_filter_tests {
                 "claude-code",
                 "cursor",
                 "codex",
+                "zcode",
                 "gemini",
                 "kimi",
                 "deepseek",
@@ -1574,5 +1589,18 @@ mod codex_tray_display_rate_tests {
         let selected = pick_primary_provider_rate(&provider).expect("fallback rate");
         assert_eq!(selected.label, "Weekly (7d)");
         assert_eq!(selected.used_percent, 45.0);
+    }
+}
+
+#[cfg(test)]
+mod tray_provider_icon_tests {
+    use super::icon_bytes_for_provider;
+
+    #[test]
+    fn zcode_has_normal_and_warning_menu_bar_icons() {
+        const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+        assert!(icon_bytes_for_provider("zcode", false).starts_with(PNG_SIGNATURE));
+        assert!(icon_bytes_for_provider("zcode", true).starts_with(PNG_SIGNATURE));
     }
 }

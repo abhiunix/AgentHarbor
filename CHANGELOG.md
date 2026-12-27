@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.16 (2026-12-27)
+
+- Add a complete Zcode adapter with analytics, projects, prompt history, transcripts, plans, instructions, configuration, hooks, skills, and permissions pages.
+- Show verified live Zcode token and MCP plan limits, together with local session, model, tool, token, and project statistics.
+- Show active Zcode agents in the tray and allow verified sessions to be stopped safely on macOS and Linux.
+- Add normal and warning Zcode icons to the macOS menu bar indicator.
+- Report Codex as 100% used when any account-level limit is exhausted, including the weekly limit.
+
 ## 1.2.15 (2026-12-20)
 
 - Show the Codex Team plan's primary 5-hour usage in the menu bar. Pro and other plans continue to show weekly usage, and model-specific limits no longer override the account quota.

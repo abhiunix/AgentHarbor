@@ -11,6 +11,7 @@ pub mod cost_engine;
 pub mod codex;
 pub mod gemini;
 pub mod opencode;
+pub mod zcode;
 
 pub mod cursor;
 pub mod cursor_v2;
