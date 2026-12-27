@@ -657,6 +657,23 @@ fn pick_codex_display_rate(provider: &TrayProviderSummary) -> Option<RateLimitWi
         return None;
     }
 
+    // Any exhausted account-level bucket blocks the account. Show that value
+    // before applying the usual plan preference so a weekly 100% limit cannot
+    // be hidden behind a short window that currently reads 0%.
+    if let Some(blocking) = provider
+        .rate_limits
+        .iter()
+        .filter(|rate| is_codex_account_window(rate))
+        .filter(|rate| rate.used_percent >= 99.5 || rate.remaining_percent <= 0.5)
+        .max_by(|left, right| {
+            left.used_percent
+                .partial_cmp(&right.used_percent)
+                .unwrap_or(Ordering::Equal)
+        })
+    {
+        return Some(blocking.clone());
+    }
+
     let account_short = provider
         .rate_limits
         .iter()
@@ -1530,6 +1547,21 @@ mod codex_tray_display_rate_tests {
         let selected = pick_primary_provider_rate(&provider).expect("team rate");
         assert_eq!(selected.label, "Primary (5h)");
         assert_eq!(selected.used_percent, 27.0);
+    }
+
+    #[test]
+    fn exhausted_weekly_window_overrides_team_five_hour_window() {
+        let provider = codex_summary(
+            Some("team"),
+            vec![
+                rate("Primary (5h)", 0.0, 5 * 60 * 60),
+                rate("Weekly (7d)", 100.0, 7 * 24 * 60 * 60),
+            ],
+        );
+
+        let selected = pick_primary_provider_rate(&provider).expect("blocking weekly rate");
+        assert_eq!(selected.label, "Weekly (7d)");
+        assert_eq!(selected.used_percent, 100.0);
     }
 
     #[test]
