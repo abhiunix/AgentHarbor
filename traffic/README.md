@@ -1,6 +1,6 @@
 # Traffic history
 
-Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-28.
+Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-29.
 
 ## Git clones
 
@@ -19,8 +19,8 @@ Collected daily from the GitHub Traffic API, which only retains 14 days; this fi
 
 | Metric | Total | Unique (sum of daily) |
 | --- | --- | --- |
-| Views | 733 | 324 |
-| Clones | 4555 | 2053 |
+| Views | 737 | 328 |
+| Clones | 4590 | 2076 |
 
 Stars 18 | Forks 0 | Open issues 9
 
@@ -34,13 +34,13 @@ Stars 18 | Forks 0 | Open issues 9
 
 | Path | Views | Unique visitors |
 | --- | --- | --- |
-| / | 7 | 4 |
-| /releases/tag/v1.2.14 | 5 | 5 |
+| / | 6 | 3 |
+| /releases/tag/v1.2.14 | 3 | 3 |
 | /releases/tag/v1.2.15 | 3 | 3 |
-| /actions | 3 | 2 |
 | /actions/runs/50532910183 | 3 | 1 |
+| /issues/102 | 2 | 2 |
+| /actions | 2 | 1 |
 | /blob/main/docs/assets/screenshot-tray.webp | 1 | 1 |
 | /blob/main/docs/troubleshooting.md | 1 | 1 |
+| /blob/main/vite.config.ts | 1 | 1 |
 | /issues | 1 | 1 |
-| /issues/102 | 1 | 1 |
-| /releases/tag/v1.2.12 | 1 | 1 |
