@@ -655,6 +655,10 @@
     "2026-12-28": {
       "count": 4,
       "uniques": 4
+    },
+    "2026-12-29": {
+      "count": 0,
+      "uniques": 0
     }
   },
   "clones": {
@@ -1313,6 +1317,10 @@
     "2026-12-28": {
       "count": 35,
       "uniques": 23
+    },
+    "2026-12-29": {
+      "count": 26,
+      "uniques": 16
     }
   },
   "referrers": {
@@ -3538,6 +3546,13 @@
       }
     ],
     "2026-12-29": [
+      {
+        "referrer": "github.com",
+        "count": 2,
+        "uniques": 1
+      }
+    ],
+    "2026-12-30": [
       {
         "referrer": "github.com",
         "count": 2,
@@ -10793,6 +10808,58 @@
         "count": 1,
         "uniques": 1
       }
+    ],
+    "2026-12-30": [
+      {
+        "path": "/abhiunix/AgentHarbor",
+        "count": 6,
+        "uniques": 3
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.15",
+        "count": 3,
+        "uniques": 3
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions/runs/50532910183",
+        "count": 3,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues/102",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/releases/tag/v1.2.14",
+        "count": 2,
+        "uniques": 2
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/actions",
+        "count": 2,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/assets/screenshot-tray.webp",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/docs/troubleshooting.md",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/blob/main/vite.config.ts",
+        "count": 1,
+        "uniques": 1
+      },
+      {
+        "path": "/abhiunix/AgentHarbor/issues",
+        "count": 1,
+        "uniques": 1
+      }
     ]
   },
   "repo": {
@@ -11540,17 +11607,22 @@
       "stars": 18,
       "forks": 0,
       "issues": 9
+    },
+    "2026-12-30": {
+      "stars": 18,
+      "forks": 0,
+      "issues": 9
     }
   },
   "window": {
-    "asOf": "2026-12-29",
+    "asOf": "2026-12-30",
     "views": {
-      "count": 27,
-      "uniques": 14
+      "count": 26,
+      "uniques": 13
     },
     "clones": {
-      "count": 430,
-      "uniques": 232
+      "count": 435,
+      "uniques": 233
     }
   }
 }
