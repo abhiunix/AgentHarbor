@@ -1,6 +1,6 @@
 # Traffic history
 
-Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2026-12-31.
+Collected daily from the GitHub Traffic API, which only retains 14 days; this file and `data.json` preserve the full record since collection began. Last updated 2027-01-01.
 
 ## Git clones
 
@@ -19,8 +19,8 @@ Collected daily from the GitHub Traffic API, which only retains 14 days; this fi
 
 | Metric | Total | Unique (sum of daily) |
 | --- | --- | --- |
-| Views | 737 | 328 |
-| Clones | 4630 | 2101 |
+| Views | 748 | 330 |
+| Clones | 4668 | 2124 |
 
 Stars 18 | Forks 0 | Open issues 9
 
@@ -34,7 +34,8 @@ Stars 18 | Forks 0 | Open issues 9
 
 | Path | Views | Unique visitors |
 | --- | --- | --- |
-| / | 6 | 3 |
+| /commits/main | 9 | 1 |
+| / | 8 | 5 |
 | /releases/tag/v1.2.15 | 3 | 3 |
 | /actions/runs/50532910183 | 3 | 1 |
 | /issues/102 | 2 | 2 |
@@ -43,4 +44,3 @@ Stars 18 | Forks 0 | Open issues 9
 | /blob/main/docs/troubleshooting.md | 1 | 1 |
 | /blob/main/vite.config.ts | 1 | 1 |
 | /issues | 1 | 1 |
-| /releases/tag/v1.2.10 | 1 | 1 |
